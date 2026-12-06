@@ -3,6 +3,7 @@
  * a dialog form with submit/cancel, a confirm-with-reason action and permission helpers.
  */
 import React, { useState } from 'react';
+import { HorizontalScroll } from '@vms/ui';
 import { colors } from '@vms/ui/tokens';
 import type { SessionUser } from '../../../api/client.js';
 import { buttonStyle, ErrorNote, inputStyle } from '../LiveViews.js';
@@ -11,6 +12,16 @@ import { Dialog, DialogActions, ReasonDialog, useSend } from '../admin/common.js
 export { Dialog, DialogActions, ReasonDialog, useSend };
 
 export const has = (user: SessionUser, ...permissions: string[]) => permissions.some(p => user.permissions.includes(p));
+
+/** The record open on a list screen: kept in the address bar when the console provides it, local otherwise. */
+export interface RecordRouting {
+  recordId?: string | null;
+  openRecord?: (id: string | null) => void;
+}
+export function useOpenRecord({ recordId, openRecord }: RecordRouting): [string | null, (id: string | null) => void] {
+  const [local, setLocal] = useState<string | null>(null);
+  return openRecord ? [recordId ?? null, openRecord] : [local, setLocal];
+}
 
 export const FilterBar: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '12px' }}>{children}</div>
@@ -122,24 +133,34 @@ export const Muted: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   <span style={{ color: colors.slate[500], fontSize: '12px' }}>{children}</span>
 );
 
+const ACRONYMS = new Set(['OEM', 'NDA', 'EHS', 'ESG', 'GHG', 'HR', 'IT', 'VIP', 'HV', 'LV', 'PPE', 'MSA', 'CO2E']);
+
+/** 'OEM_CUSTOMER' -> 'OEM customer', 'TIER_1_STRATEGIC' -> 'Tier 1 strategic'. */
+export function humanize(code: string): string {
+  const words = code.split('_').map((w, i) => (ACRONYMS.has(w) ? w : i === 0 ? w.charAt(0) + w.slice(1).toLowerCase() : w.toLowerCase()));
+  return words.join(' ');
+}
+
 /** 'MECHANICAL' -> { value, label: 'Mechanical' } */
-export const options = (values: readonly string[]) =>
-  values.map(v => ({ value: v, label: v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') }));
+export const options = (values: readonly string[]) => values.map(v => ({ value: v, label: humanize(v) }));
 
 /** Drops empty strings so optional fields are omitted rather than sent as "". */
 export function compact<T extends Record<string, unknown>>(body: T): Partial<T> {
   return Object.fromEntries(Object.entries(body).filter(([, v]) => v !== '' && v !== undefined && v !== null)) as Partial<T>;
 }
 
+/** A column of a SimpleTable: header, cell renderer and whether long text may wrap (it stays on one line otherwise). */
+export type SimpleColumn<T> = [string, (r: T) => React.ReactNode, { wrap?: boolean; align?: 'right' }?];
+
 /** A compact table for detail sections (contracts, assignments, permits, representatives). */
-export function SimpleTable<T extends { id: string }>({ rows, cols }: { rows: T[]; cols: Array<[string, (r: T) => React.ReactNode]> }) {
+export function SimpleTable<T extends { id: string }>({ rows, cols }: { rows: T[]; cols: Array<SimpleColumn<T>> }) {
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <HorizontalScroll>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
         <thead>
           <tr>
-            {cols.map(([h], i) => (
-              <th key={i} style={{ textAlign: 'left', padding: '8px 10px', fontSize: '12px', fontWeight: 600, color: colors.slate[500], borderBottom: `1px solid ${colors.slate[200]}`, whiteSpace: 'nowrap' }}>
+            {cols.map(([h, , o], i) => (
+              <th key={i} scope="col" style={{ textAlign: o?.align ?? 'left', padding: '8px 10px', fontSize: '12px', fontWeight: 600, color: colors.slate[500], borderBottom: `1px solid ${colors.slate[200]}`, whiteSpace: 'nowrap' }}>
                 {h}
               </th>
             ))}
@@ -148,8 +169,18 @@ export function SimpleTable<T extends { id: string }>({ rows, cols }: { rows: T[
         <tbody>
           {rows.map(r => (
             <tr key={r.id}>
-              {cols.map(([, render], i) => (
-                <td key={i} style={{ padding: '9px 10px', borderBottom: `1px solid ${colors.slate[100]}`, verticalAlign: 'middle' }}>
+              {cols.map(([, render, o], i) => (
+                <td
+                  key={i}
+                  style={{
+                    padding: '9px 10px',
+                    borderBottom: `1px solid ${colors.slate[100]}`,
+                    verticalAlign: 'middle',
+                    textAlign: o?.align ?? 'left',
+                    whiteSpace: o?.wrap ? 'normal' : 'nowrap',
+                    minWidth: o?.wrap ? '160px' : undefined,
+                  }}
+                >
                   {render(r)}
                 </td>
               ))}
@@ -157,6 +188,6 @@ export function SimpleTable<T extends { id: string }>({ rows, cols }: { rows: T[
           ))}
         </tbody>
       </table>
-    </div>
+    </HorizontalScroll>
   );
 }

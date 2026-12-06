@@ -7,11 +7,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ClipboardCheck, LogIn, LogOut, Pause, Play, Plus, RefreshCw, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import type { ColumnDef } from '@vms/ui';
 import { colors } from '@vms/ui/tokens';
-import { apiRequest, type SessionUser } from '../../../api/client.js';
+import { ApiError, apiRequest, type SessionUser } from '../../../api/client.js';
 import { PageHeader, useApi } from '../LiveViews.js';
 import {
   BackLink,
   buttonStyle,
+  describeError,
   ErrorNote,
   fmt,
   fmtDate,
@@ -28,8 +29,9 @@ import {
   useSites,
   when,
   localDateString,
+  reference,
 } from '../service/shared.js';
-import { compact, FilterBar, FilterSelect, FormDialog, has, Muted, options, ReasonAction, SearchInput, SimpleTable, useSend } from '../common/forms.js';
+import { compact, FilterBar, FilterSelect, FormDialog, has, type RecordRouting, useOpenRecord, Muted, options, ReasonAction, SearchInput, SimpleTable, useSend } from '../common/forms.js';
 
 const CLASSIFICATIONS = ['GENERAL_CONTRACTOR', 'ELECTRICAL', 'MECHANICAL', 'CIVIL', 'LOGISTICS', 'SECURITY', 'FACILITY_MANAGEMENT', 'SPECIALIZED'];
 const SAFETY = ['GRADE_A', 'GRADE_B', 'GRADE_C', 'PROBATION'];
@@ -39,11 +41,11 @@ const PERMIT_TYPES = ['GENERAL', 'HOT_WORK', 'WORK_AT_HEIGHT', 'CONFINED_SPACE',
 
 export { CONTRACTOR_LIVE_ROUTES } from '../routes.js';
 
-export const ContractorModule: React.FC<{ route: string; user: SessionUser }> = ({ route, user }) => {
+export const ContractorModule: React.FC<{ route: string; user: SessionUser } & RecordRouting> = ({ route, user, ...routing }) => {
   if (route === '/contractors/workers') return <WorkersView user={user} />;
-  if (route === '/contractors/work-orders') return <WorkOrdersView user={user} />;
+  if (route === '/contractors/work-orders') return <WorkOrdersView user={user} {...routing} />;
   if (route === '/contractors/attendance' || route === '/contractors/inside') return <AttendanceView user={user} onSiteOnly={route === '/contractors/inside'} />;
-  return <CompaniesView user={user} />;
+  return <CompaniesView user={user} {...routing} />;
 };
 
 // ---------------------------------------------------------------------------
@@ -61,11 +63,11 @@ interface CompanyRow {
   workOrders: number;
 }
 
-const CompaniesView: React.FC<{ user: SessionUser }> = ({ user }) => {
+const CompaniesView: React.FC<{ user: SessionUser } & RecordRouting> = ({ user, ...routing }) => {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useOpenRecord(routing);
   const list = usePagedList<CompanyRow>('/api/v1/contractors/companies', { search, status });
   const today = localDateString();
 
@@ -78,7 +80,14 @@ const CompaniesView: React.FC<{ user: SessionUser }> = ({ user }) => {
     {
       key: 'insuranceExpiry',
       header: 'Insurance until',
-      render: r => (r.insuranceExpiry ? <span style={{ color: r.insuranceExpiry < today ? colors.status.danger.fg : undefined }}>{fmtDate(r.insuranceExpiry)}</span> : <Muted>not recorded</Muted>),
+      render: r =>
+        !r.insuranceExpiry ? (
+          <Muted>not recorded</Muted>
+        ) : r.insuranceExpiry < today ? (
+          <span style={{ color: colors.status.danger.fg, fontWeight: 600 }}>Expired {fmtDate(r.insuranceExpiry)}</span>
+        ) : (
+          fmtDate(r.insuranceExpiry)
+        ),
     },
     { key: 'activeWorkers', header: 'Active workers', align: 'right' },
     { key: 'workOrders', header: 'Work orders', align: 'right' },
@@ -225,7 +234,7 @@ const CompanyDetail: React.FC<{ id: string; user: SessionUser; onBack: () => voi
               <SimpleTable
                 rows={c.contracts}
                 cols={[
-                  ['Contract', r => titleWithRef(r.title, r.contractNumber)],
+                  ['Contract', r => titleWithRef(r.title, r.contractNumber), { wrap: true }],
                   ['Type', r => options([r.contractType])[0].label],
                   ['Period', r => `${fmtDate(r.startDate)} – ${fmtDate(r.endDate)}`],
                   ['Status', r => pill(r.status)],
@@ -322,7 +331,7 @@ const WorkersView: React.FC<{ user: SessionUser }> = ({ user }) => {
       render: r =>
         !r.medicalFitnessValid ? pill('NOT_VERIFIED') : r.medicalFitnessExpiry && r.medicalFitnessExpiry < today ? pill('EXPIRED') : r.medicalFitnessExpiry ? `until ${fmtDate(r.medicalFitnessExpiry)}` : pill('VERIFIED'),
     },
-    { key: 'onSite', header: 'On site', render: r => (r.onSite ? pill('CHECKED_IN') : <Muted>no</Muted>) },
+    { key: 'onSite', header: 'On site', render: r => (r.onSite ? pill('CHECKED_IN') : <Muted>—</Muted>) },
     { key: 'status', header: 'Status', render: r => pill(r.status) },
   ];
   return (
@@ -442,21 +451,21 @@ interface WorkOrderRow {
   endDate: string;
 }
 
-const WorkOrdersView: React.FC<{ user: SessionUser }> = ({ user }) => {
+const WorkOrdersView: React.FC<{ user: SessionUser } & RecordRouting> = ({ user, ...routing }) => {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useOpenRecord(routing);
   const list = usePagedList<WorkOrderRow>('/api/v1/contractors/work-orders', { search, status });
   if (selected) return <WorkOrderDetail id={selected} user={user} onBack={() => { setSelected(null); void list.reload(); }} />;
   const columns: ColumnDef<WorkOrderRow>[] = [
     { key: 'title', header: 'Work order', wrap: true, minWidth: '220px', render: r => titleWithRef(r.title, r.referenceNumber) },
     { key: 'companyName', header: 'Contractor', wrap: true },
-    { key: 'siteName', header: 'Site', wrap: true },
+    { key: 'siteName', header: 'Site', wrap: true, minWidth: '200px' },
     { key: 'period', header: 'Period', render: r => <span style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</span> },
     { key: 'workers', header: 'Assigned / allowed', align: 'right', render: r => `${r.assignedWorkers} / ${r.authorizedWorkers}` },
     { key: 'onSite', header: 'On site', align: 'right' },
-    { key: 'permitRequired', header: 'Permit', render: r => (r.permitRequired ? 'Required' : <Muted>no</Muted>) },
+    { key: 'permitRequired', header: 'Permit', render: r => (r.permitRequired ? 'Required' : <Muted>Not required</Muted>) },
     { key: 'status', header: 'Status', render: r => pill(r.status) },
   ];
   return (
@@ -477,14 +486,20 @@ const WorkOrdersView: React.FC<{ user: SessionUser }> = ({ user }) => {
         <FilterSelect label="Status" value={status} onChange={setStatus} options={options(WO_STATUSES)} />
       </FilterBar>
       <PagedTable list={list} columns={columns} onRowClick={r => setSelected(r.id)} emptyTitle="No work orders match" />
-      {creating && <WorkOrderForm onClose={() => setCreating(false)} onSaved={id => { setCreating(false); setSelected(id); }} />}
+      {creating && <WorkOrderForm defaultSiteId={user.defaultSiteId} onClose={() => setCreating(false)} onSaved={id => { setCreating(false); setSelected(id); }} />}
     </div>
   );
 };
 
-const WorkOrderForm: React.FC<{ onClose: () => void; onSaved: (id: string) => void }> = ({ onClose, onSaved }) => {
+const WorkOrderForm: React.FC<{ defaultSiteId: string | null; onClose: () => void; onSaved: (id: string) => void }> = ({ defaultSiteId, onClose, onSaved }) => {
   const { send, busy, error } = useSend();
   const sites = useSites();
+  // Start on the user's own site (or the only one they have).
+  useEffect(() => {
+    if (!sites.length) return;
+    const pick = sites.find(x => x.siteId === defaultSiteId)?.siteId ?? (sites.length === 1 ? sites[0].siteId : '');
+    if (pick) setF(prev => (prev.siteId ? prev : { ...prev, siteId: pick }));
+  }, [sites, defaultSiteId]);
   const contracts = useApi<{ items: Array<{ id: string; contractNumber: string; title: string; companyName: string; startDate: string; endDate: string }> }>(
     '/api/v1/contractors/contracts?activeOnly=true'
   );
@@ -578,6 +593,7 @@ const WorkOrderDetail: React.FC<{ id: string; user: SessionUser; onBack: () => v
     return !!r;
   };
   const canApprove = has(user, 'CONTRACTOR_APPROVE') && w.createdBy !== user.userId;
+  const peopleOnSite = w.assignments.filter(a => a.onSite).length;
   const canWrite = has(user, 'CONTRACTOR_WRITE');
   const open = ['PENDING_APPROVAL', 'APPROVED', 'ACTIVE'].includes(w.status);
   const activeAssignments = w.assignments.filter(a => a.status === 'ACTIVE');
@@ -609,7 +625,13 @@ const WorkOrderDetail: React.FC<{ id: string; user: SessionUser; onBack: () => v
               </button>
             )}
             {['APPROVED', 'ACTIVE', 'ON_HOLD'].includes(w.status) && canWrite && (
-              <button type="button" style={buttonStyle()} disabled={busy} onClick={() => void act('complete')}>
+              <button
+                type="button"
+                style={{ ...buttonStyle(), opacity: busy || peopleOnSite > 0 ? 0.6 : 1 }}
+                disabled={busy || peopleOnSite > 0}
+                title={peopleOnSite > 0 ? `${peopleOnSite} worker${peopleOnSite === 1 ? ' is' : 's are'} still on site; check them out first.` : undefined}
+                onClick={() => void act('complete')}
+              >
                 <ShieldCheck size={14} /> Mark complete
               </button>
             )}
@@ -630,10 +652,12 @@ const WorkOrderDetail: React.FC<{ id: string; user: SessionUser; onBack: () => v
             ['Workers allowed', String(w.authorizedWorkers)],
             ['Permit to work', w.permitRequired ? 'Required' : 'Not required'],
             ['Raised by', w.createdByName ?? '—'],
-            ['Decision', w.decidedByName ? `${w.decidedByName}, ${fmt(w.decidedAt)}${w.decisionReason ? ` — ${w.decisionReason}` : ''}` : '—'],
+            [w.status === 'REJECTED' ? 'Rejected by' : 'Approved by', w.decidedByName ? `${w.decidedByName} · ${fmt(w.decidedAt)}` : <Muted>not decided yet</Muted>],
+            ...(w.decisionReason ? ([['Decision note', w.decisionReason]] as Array<[string, React.ReactNode]>) : []),
           ]}
         />
-        <p style={{ margin: '12px 0 0', fontSize: '14px', color: colors.slate[700], whiteSpace: 'pre-wrap' }}>{w.scopeOfWork}</p>
+        <div style={{ marginTop: '14px', fontSize: '12px', fontWeight: 600, color: colors.slate[500] }}>Scope of work</div>
+        <p style={{ margin: '3px 0 0', fontSize: '14px', color: colors.slate[800], whiteSpace: 'pre-wrap' }}>{w.scopeOfWork}</p>
       </Section>
       <Section
         title={`Workers (${activeAssignments.length} of ${w.authorizedWorkers})`}
@@ -651,10 +675,10 @@ const WorkOrderDetail: React.FC<{ id: string; user: SessionUser; onBack: () => v
           <SimpleTable
             rows={w.assignments}
             cols={[
-              ['Worker', a => titleWithRef(a.workerName, a.badgeNumber)],
-              ['Trade', a => a.tradeSkill],
+              ['Worker', a => titleWithRef(a.workerName, a.badgeNumber), { wrap: true }],
+              ['Trade', a => a.tradeSkill, { wrap: true }],
               ['From – to', a => `${fmtDate(a.assignedFrom)} – ${fmtDate(a.assignedTo)}`],
-              ['On site', a => (a.onSite ? pill('CHECKED_IN') : <Muted>no</Muted>)],
+              ['On site', a => (a.onSite ? pill('CHECKED_IN') : <Muted>—</Muted>)],
               ['Status', a => pill(a.status)],
               [
                 '',
@@ -685,7 +709,7 @@ const WorkOrderDetail: React.FC<{ id: string; user: SessionUser; onBack: () => v
             rows={w.permits}
             cols={[
               ['Type', p => options([p.permitType])[0].label],
-              ['Zone', p => p.zoneName],
+              ['Zone', p => p.zoneName, { wrap: true }],
               ['Valid', p => `${fmt(p.validFrom)} – ${fmt(p.validTo)}`],
               ['Status', p => pill(new Date(p.validTo) < new Date() && p.status === 'ACTIVE' ? 'EXPIRED' : p.status)],
               [
@@ -792,6 +816,7 @@ interface AttendanceRow {
   companyName: string;
   workOrderRef: string;
   siteName: string;
+  gateId: string | null;
   gateName: string | null;
   entryTime: string | null;
   exitTime: string | null;
@@ -816,22 +841,36 @@ const AttendanceView: React.FC<{ user: SessionUser; onSiteOnly: boolean }> = ({ 
     if (activeGates.length && !activeGates.some(g => g.gateId === gateId)) setGateId(activeGates[0].gateId);
   }, [activeGates, gateId]);
 
+  // A refusal is shown with each reason on its own line, so the guard can tell the worker what to fix.
+  const [denial, setDenial] = useState<{ message: string; reasons: string[] } | null>(null);
+  const [checking, setChecking] = useState(false);
   const checkIn = async () => {
     setMessage(null);
-    const r = await send<{ workerName: string }>('POST', '/api/v1/contractors/attendance/check-in', { gateId, workOrderId, badgeNumber: badge.trim() });
-    if (r) {
+    setDenial(null);
+    setError(null);
+    setChecking(true);
+    try {
+      const r = await apiRequest<{ workerName: string }>('/api/v1/contractors/attendance/check-in', { method: 'POST', body: { gateId, workOrderId, badgeNumber: badge.trim() } });
       setMessage(`${r.workerName} checked in.`);
       setBadge('');
       void list.reload();
+    } catch (err) {
+      if (err instanceof ApiError && err.reasons?.length) setDenial({ message: err.message, reasons: err.reasons });
+      else setError(describeError(err));
+    } finally {
+      setChecking(false);
     }
   };
   const checkOut = async (row: AttendanceRow) => {
     setMessage(null);
-    if (!gateId) {
-      setError('Choose the work order and gate you are working at first.');
+    setDenial(null);
+    // Out through the gate chosen above, or the one the worker came in by.
+    const exitGate = gateId || row.gateId;
+    if (!exitGate) {
+      setError('Choose the gate you are working at first.');
       return;
     }
-    const r = await send<{ hoursWorked: number }>('POST', `/api/v1/contractors/attendance/${row.id}/check-out`, { gateId });
+    const r = await send<{ hoursWorked: number }>('POST', `/api/v1/contractors/attendance/${row.id}/check-out`, { gateId: exitGate });
     if (r) {
       setMessage(`${row.workerName} checked out after ${r.hoursWorked} h.`);
       void list.reload();
@@ -841,8 +880,8 @@ const AttendanceView: React.FC<{ user: SessionUser; onSiteOnly: boolean }> = ({ 
   const columns: ColumnDef<AttendanceRow>[] = [
     { key: 'workerName', header: 'Worker', wrap: true, minWidth: '180px', render: r => titleWithRef(r.workerName, r.badgeNumber) },
     { key: 'companyName', header: 'Company', wrap: true },
-    { key: 'workOrderRef', header: 'Work order' },
-    { key: 'gateName', header: 'Gate', wrap: true },
+    { key: 'workOrderRef', header: 'Work order', render: r => reference(r.workOrderRef) },
+    { key: 'gateName', header: 'Gate', wrap: true, minWidth: '180px' },
     { key: 'entryTime', header: 'In', render: r => when(r.entryTime) },
     { key: 'exitTime', header: 'Out', render: r => (r.exitTime ? when(r.exitTime) : pill('CHECKED_IN')) },
     { key: 'hoursWorked', header: 'Hours', align: 'right', render: r => r.hoursWorked ?? '—' },
@@ -885,18 +924,31 @@ const AttendanceView: React.FC<{ user: SessionUser; onSiteOnly: boolean }> = ({ 
                 required
                 options={(workOrders.data?.items ?? [])
                   .filter(w => ['APPROVED', 'ACTIVE', 'ON_HOLD'].includes(w.status))
-                  .map(w => ({ value: w.id, label: `${w.referenceNumber} — ${w.companyName} (${w.siteName})` }))}
+                  .map(w => ({ value: w.id, label: `${w.title} · ${w.companyName}${w.status === 'ON_HOLD' ? ' (on hold)' : ''}` }))}
               />
               <SelectField label="Gate" value={gateId} onChange={setGateId} required options={activeGates.map(g => ({ value: g.gateId, label: g.name }))} />
               <TextField label="Badge number" value={badge} onChange={setBadge} required maxLength={64} />
             </FormGrid>
             <div style={{ marginTop: '12px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="submit" disabled={busy || !workOrderId || !gateId || !badge.trim()} style={{ ...buttonStyle('primary'), opacity: busy ? 0.6 : 1 }}>
-                <LogIn size={15} /> Check in
+              <button type="submit" disabled={checking || !workOrderId || !gateId || !badge.trim()} style={{ ...buttonStyle('primary'), opacity: checking || !workOrderId || !gateId || !badge.trim() ? 0.6 : 1 }}>
+                <LogIn size={15} /> {checking ? 'Checking…' : 'Check in'}
               </button>
               {message && <span role="status" style={{ fontSize: '13px', color: colors.status.approved.fg }}>{message}</span>}
             </div>
           </form>
+          {denial && (
+            <div role="alert" style={{ marginTop: '12px', padding: '12px 14px', borderRadius: '8px', border: `1px solid ${colors.status.rejected.border}`, background: colors.status.rejected.bg, color: colors.status.rejected.fg }}>
+              <div style={{ fontWeight: 700, fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <XCircle size={16} /> {denial.message}
+              </div>
+              <ul style={{ margin: '6px 0 0', paddingLeft: '22px', fontSize: '13px', lineHeight: 1.6 }}>
+                {denial.reasons.map(r => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+              <div style={{ marginTop: '6px', fontSize: '12px', opacity: 0.85 }}>The refusal is recorded in the gate log.</div>
+            </div>
+          )}
           <div style={{ marginTop: '10px' }}>
             <ErrorNote error={error} />
           </div>

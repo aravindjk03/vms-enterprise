@@ -203,7 +203,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, ctx: RouteC
                        AND ${hostOnly ? 'v.host_user_id = $2::uuid' : '(($1::uuid[] IS NULL OR v.site_id = ANY($1)) OR v.host_user_id = $2::uuid)'}`);
       }
       if (can(user, 'CONTRACTOR_APPROVE')) {
-        parts.push(`SELECT 'CONTRACTOR_WORK_ORDER_APPROVAL' AS kind, w.work_order_id::text AS id, w.reference_number AS reference, coalesce(w.title, w.scope_of_work) AS title, s.name AS "siteName", w.created_at AS "submittedAt", w.start_date::timestamptz AS "dueAt", '/contractors/work-orders' AS route
+        parts.push(`SELECT 'CONTRACTOR_WORK_ORDER_APPROVAL' AS kind, w.work_order_id::text AS id, w.reference_number AS reference, coalesce(w.title, w.scope_of_work) AS title, s.name AS "siteName", w.created_at AS "submittedAt", w.start_date::timestamptz AS "dueAt", '/contractors/work-orders/' || w.work_order_id::text AS route
                       FROM contractor_work_orders w JOIN sites s ON s.site_id = w.site_id
                      WHERE w.status = 'PENDING_APPROVAL' AND w.created_by IS DISTINCT FROM $2::uuid
                        AND ($1::uuid[] IS NULL OR w.site_id = ANY($1))`);

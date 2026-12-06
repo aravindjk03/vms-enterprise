@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Plus, RefreshCw, X } from 'lucide-react';
-import { Pagination } from '@vms/ui';
+import { HorizontalScroll, Pagination } from '@vms/ui';
+import { permissionsOfRoles } from '@vms/permissions';
 import { colors, radius, shadows } from '@vms/ui/tokens';
 import { ApiError, apiRequest, type SessionUser } from '../../api/client.js';
+import { ReasonDialog } from './admin/common.js';
 
 // ---------------------------------------------------------------------------
 // Shared primitives
@@ -98,6 +100,7 @@ const STATUS_TONE: Record<string, keyof typeof colors.status> = {
   PARTIAL: 'warning',
   INSUFFICIENT: 'overdue',
   VERIFIED: 'approved',
+  PRIMARY: 'info',
   NOT_VERIFIED: 'rejected',
   UNAVAILABLE: 'draft',
   // Contractors, customers, gate and ESG
@@ -221,8 +224,15 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 export const fmt = (value: string | null | undefined) => {
   if (!value) return '—';
   if (DATE_ONLY.test(value)) return fmtDate(value);
-  return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  // Nearby days read as words ("Today, 3:32 PM"); others keep the full date.
+  const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+  const near = days === 0 ? 'Today' : days === -1 ? 'Yesterday' : days === 1 ? 'Tomorrow' : null;
+  if (near) return `${near}, ${date.toLocaleTimeString(undefined, { timeStyle: 'short' })}`;
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 };
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /** Formats a calendar date without converting it through UTC (which can shift it by a day). */
 export const fmtDate = (value: string | null | undefined) => {
@@ -265,6 +275,8 @@ interface VisitorItem {
   scheduledEnd: string;
   actualEntry: string | null;
   actualExit: string | null;
+  createdBy: string | null;
+  hostUserId: string | null;
 }
 
 interface Option {
@@ -273,6 +285,16 @@ interface Option {
 }
 
 const STATUS_FILTERS = ['', 'PENDING', 'APPROVED', 'ON_PREMISES', 'COMPLETED', 'REJECTED', 'CANCELLED'];
+/** Each menu entry of the visitor register is a filtered view with its own title. */
+const STATUS_VIEW: Record<string, { title: string; subtitle: string; filter: string }> = {
+  '': { title: 'Visitor register', subtitle: 'Every visit: pre-registrations, approvals and gate movements.', filter: 'All statuses' },
+  PENDING: { title: 'Pending approvals', subtitle: 'Visits waiting for a decision by the host or site management.', filter: 'Pending approval' },
+  APPROVED: { title: 'Expected visitors', subtitle: 'Approved visits that have not arrived yet. Check them in at the gate.', filter: 'Approved (expected)' },
+  ON_PREMISES: { title: 'Visitors on site', subtitle: 'Visitors checked in at a gate and not yet checked out.', filter: 'On site' },
+  COMPLETED: { title: 'Completed visits', subtitle: 'Visits that ended with a gate check-out.', filter: 'Completed' },
+  REJECTED: { title: 'Rejected visits', subtitle: 'Visits that were refused, with the reason in the audit log.', filter: 'Rejected' },
+  CANCELLED: { title: 'Cancelled visits', subtitle: 'Visits cancelled before they took place.', filter: 'Cancelled' },
+};
 const VISITOR_PAGE_SIZE = 50;
 
 interface GateOption {
@@ -313,6 +335,15 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
 
   const can = (perm: string) => user.permissions.includes(perm);
   const canGate = can('GATE_ACTUATE');
+  // Mirrors the server: nobody decides on a visit they registered, and someone who approves only as a host
+  // decides only on the visits they host.
+  const approvesOnlyAsHost = useMemo(
+    () => can('VISITOR_APPROVE') && !permissionsOfRoles([user.role, ...user.roles].filter(r => r !== 'HOST')).includes('VISITOR_APPROVE'),
+    [user]
+  );
+  const decision = (v: VisitorItem): 'yes' | 'own' | 'no' =>
+    !can('VISITOR_APPROVE') || (approvesOnlyAsHost && v.hostUserId !== user.userId) ? 'no' : v.createdBy === user.userId ? 'own' : 'yes';
+  const [confirming, setConfirming] = useState<{ visit: VisitorItem; action: 'reject' | 'cancel' } | null>(null);
 
   useEffect(() => {
     if (!canGate) return;
@@ -340,9 +371,9 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
       .catch(() => setGates([]));
   }, [canGate, user.defaultSiteId]);
 
-  const act = async (visit: VisitorItem, action: 'approve' | 'reject' | 'cancel' | 'check-in' | 'check-out') => {
+  const act = async (visit: VisitorItem, action: 'approve' | 'reject' | 'cancel' | 'check-in' | 'check-out', remarks?: string): Promise<boolean> => {
     setActionError(null);
-    let body: Record<string, unknown> = {};
+    let body: Record<string, unknown> = remarks ? { remarks } : {};
     if (action === 'check-in' || action === 'check-out') {
       // The operator's chosen gate when it is at the visit's site; otherwise the site's only active gate.
       const atSite = gates.filter(g => g.siteId === visit.siteId);
@@ -353,7 +384,7 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
             ? `No active gate is configured for ${visit.siteName}.`
             : `Choose the gate you are working at for ${visit.siteName} in "Recording at gate" above.`
         );
-        return;
+        return false;
       }
       body = { gateId: chosen.gateId };
     }
@@ -361,18 +392,21 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
     try {
       await apiRequest(`/api/v1/visitors/${visit.id}/${action}`, { method: 'POST', body });
       await reload();
+      return true;
     } catch (err) {
       setActionError(describeError(err));
+      return false;
     } finally {
       setBusyId(null);
     }
   };
+  const view = STATUS_VIEW[status] ?? STATUS_VIEW[''];
 
   return (
     <div>
       <PageHeader
-        title="Visitor register"
-        subtitle="Pre-registrations, approvals and gate movements recorded in the database."
+        title={view.title}
+        subtitle={view.subtitle}
         actions={
           <>
             <button type="button" style={buttonStyle()} onClick={() => void reload()}>
@@ -402,7 +436,7 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
         <select aria-label="Filter by status" value={status} onChange={e => setStatus(e.target.value)} style={{ ...buttonStyle(), padding: '7px 10px' }}>
           {STATUS_FILTERS.map(s => (
             <option key={s} value={s}>
-              {s ? s.replace(/_/g, ' ') : 'All statuses'}
+              {STATUS_VIEW[s]?.filter ?? s}
             </option>
           ))}
         </select>
@@ -437,17 +471,36 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
             </select>
           </label>
         )}
-        <span style={{ fontSize: '12px', color: colors.slate[500] }}>{data ? `${data.total} record(s)` : ''}</span>
+        <span style={{ fontSize: '12px', color: colors.slate[500] }}>{data ? `${data.total} ${data.total === 1 ? 'visit' : 'visits'}` : ''}</span>
       </div>
 
       <ErrorNote error={error || actionError} />
+      {confirming && (
+        <ReasonDialog
+          title={confirming.action === 'reject' ? `Reject the visit by ${confirming.visit.visitorName}?` : `Cancel the visit by ${confirming.visit.visitorName}?`}
+          description={
+            confirming.action === 'reject'
+              ? 'The visitor will not be let in. The reason is kept in the audit log.'
+              : 'The visit is withdrawn and cannot be checked in. The reason is kept in the audit log.'
+          }
+          confirmLabel={confirming.action === 'reject' ? 'Reject visit' : 'Cancel visit'}
+          danger
+          busy={busyId === confirming.visit.id}
+          error={actionError}
+          onClose={() => setConfirming(null)}
+          onConfirm={async reason => {
+            if (await act(confirming.visit, confirming.action, reason)) setConfirming(null);
+          }}
+        />
+      )}
 
-      <div style={{ ...card, overflowX: 'auto', marginTop: '12px' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '880px' }}>
+      <div style={{ ...card, overflow: 'hidden', marginTop: '12px' }}>
+        <HorizontalScroll>
+        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '760px' }}>
           <thead>
             <tr>
-              {['Reference', 'Visitor', 'Host', 'Site', 'Scheduled', 'Entry / exit', 'Status', ''].map(h => (
-                <th key={h} style={th}>
+              {['Visitor', 'Host and site', 'When', 'Status', ''].map((h, i) => (
+                <th key={i} scope="col" style={th}>
                   {h}
                 </th>
               ))}
@@ -456,68 +509,85 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
           <tbody>
             {loading && !data && (
               <tr>
-                <td style={{ ...td, textAlign: 'center', color: colors.slate[500] }} colSpan={8}>
+                <td style={{ ...td, textAlign: 'center', color: colors.slate[500] }} colSpan={5}>
                   <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} /> Loading…
                 </td>
               </tr>
             )}
             {data && data.items.length === 0 && (
               <tr>
-                <td style={{ ...td, textAlign: 'left', color: colors.slate[500], padding: '28px 16px' }} colSpan={8}>
+                <td style={{ ...td, textAlign: 'left', color: colors.slate[500], padding: '28px 16px' }} colSpan={5}>
                   <span style={{ position: 'sticky', left: '16px' }}>No visitors match this view.</span>
                 </td>
               </tr>
             )}
-            {data?.items.map(v => (
-              <tr key={v.id}>
-                <td style={{ ...td, fontFamily: 'JetBrains Mono, monospace', fontSize: '12px', whiteSpace: 'nowrap' }}>{v.referenceNumber}</td>
-                <td style={td}>
-                  <div style={{ fontWeight: 600 }}>{v.visitorName}</div>
-                  {v.companyName && <div style={{ fontSize: '12px', color: colors.slate[500] }}>{v.companyName}</div>}
-                </td>
-                <td style={td}>{v.hostName ?? '—'}</td>
-                <td style={td}>{v.siteName}</td>
-                <td style={td}>{fmt(v.scheduledStart)}</td>
-                <td style={{ ...td, fontSize: '12px' }}>
-                  {v.actualEntry ? `In ${fmt(v.actualEntry)}` : '—'}
-                  {v.actualExit && <div>Out {fmt(v.actualExit)}</div>}
-                </td>
-                <td style={td}>
-                  <StatusPill status={v.status} />
-                </td>
-                <td style={{ ...td, textAlign: 'right' }}>
-                  <div style={{ display: 'inline-flex', gap: '6px', opacity: busyId === v.id ? 0.5 : 1 }}>
-                    {v.status === 'PENDING' && can('VISITOR_APPROVE') && (
-                      <>
-                        <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'approve')}>
-                          Approve
+            {data?.items.map(v => {
+              const decide = v.status === 'PENDING' ? decision(v) : 'no';
+              return (
+                <tr key={v.id}>
+                  <td style={{ ...td, minWidth: '190px' }}>
+                    <div style={{ fontWeight: 600, color: colors.slate[900] }}>{v.visitorName}</div>
+                    <div style={{ fontSize: '12px', color: colors.slate[500] }}>
+                      {v.companyName && <>{v.companyName} · </>}
+                      <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '11px', whiteSpace: 'nowrap' }}>{v.referenceNumber}</span>
+                    </div>
+                  </td>
+                  <td style={{ ...td, minWidth: '170px' }}>
+                    <div>{v.hostName ?? '—'}</div>
+                    <div style={{ fontSize: '12px', color: colors.slate[500] }}>{v.siteName}</div>
+                  </td>
+                  <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                    <div>{fmt(v.scheduledStart)}</div>
+                    {(v.actualEntry || v.actualExit) && (
+                      <div style={{ fontSize: '12px', color: colors.slate[500] }}>
+                        {v.actualEntry && `In ${fmt(v.actualEntry).replace(/^Today, /, '')}`}
+                        {v.actualExit && ` · Out ${fmt(v.actualExit).replace(/^Today, /, '')}`}
+                      </div>
+                    )}
+                  </td>
+                  <td style={td}>
+                    <StatusPill status={v.status} />
+                  </td>
+                  <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center', opacity: busyId === v.id ? 0.5 : 1 }}>
+                      {decide === 'own' && (
+                        <span title="You registered this visit, so another approver decides it." style={{ fontSize: '12px', color: colors.slate[500], whiteSpace: 'normal', maxWidth: '150px', textAlign: 'right' }}>
+                          Awaiting another approver
+                        </span>
+                      )}
+                      {decide === 'yes' && (
+                        <>
+                          <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'approve')}>
+                            Approve
+                          </button>
+                          <button type="button" style={buttonStyle('danger')} disabled={busyId === v.id} onClick={() => setConfirming({ visit: v, action: 'reject' })}>
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {v.status === 'APPROVED' && canGate && (
+                        <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-in')}>
+                          Check in
                         </button>
-                        <button type="button" style={buttonStyle('danger')} disabled={busyId === v.id} onClick={() => void act(v, 'reject')}>
-                          Reject
+                      )}
+                      {v.status === 'ON_PREMISES' && canGate && (
+                        <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-out')}>
+                          Check out
                         </button>
-                      </>
-                    )}
-                    {v.status === 'APPROVED' && canGate && (
-                      <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-in')}>
-                        Check in
-                      </button>
-                    )}
-                    {v.status === 'ON_PREMISES' && canGate && (
-                      <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-out')}>
-                        Check out
-                      </button>
-                    )}
-                    {(v.status === 'PENDING' || v.status === 'APPROVED') && can('VISITOR_WRITE') && (
-                      <button type="button" style={buttonStyle()} disabled={busyId === v.id} onClick={() => void act(v, 'cancel')}>
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
+                      )}
+                      {(v.status === 'PENDING' || v.status === 'APPROVED') && can('VISITOR_WRITE') && (
+                        <button type="button" style={buttonStyle()} disabled={busyId === v.id} onClick={() => setConfirming({ visit: v, action: 'cancel' })}>
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
+        </HorizontalScroll>
         {data && data.total > VISITOR_PAGE_SIZE && (
           <div style={{ borderTop: `1px solid ${colors.slate[100]}`, padding: '8px 12px' }}>
             <Pagination currentPage={page} totalRecords={data.total} pageSize={VISITOR_PAGE_SIZE} onPageChange={setPage} />

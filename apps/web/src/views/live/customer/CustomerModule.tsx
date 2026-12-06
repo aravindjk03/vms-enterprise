@@ -8,7 +8,7 @@ import type { ColumnDef } from '@vms/ui';
 import type { SessionUser } from '../../../api/client.js';
 import { PageHeader, useApi } from '../LiveViews.js';
 import { BackLink, buttonStyle, ErrorNote, fmt, FormGrid, KeyValues, Notice, PagedTable, pill, Section, SelectField, TextField, titleWithRef, usePagedList } from '../service/shared.js';
-import { compact, FilterBar, FilterSelect, FormDialog, has, Muted, options, ReasonAction, SearchInput, SimpleTable, useSend } from '../common/forms.js';
+import { compact, FilterBar, FilterSelect, FormDialog, has, type RecordRouting, useOpenRecord, Muted, options, ReasonAction, SearchInput, SimpleTable, useSend } from '../common/forms.js';
 
 const TIERS = ['STANDARD', 'TIER_1_STRATEGIC', 'OEM', 'KEY_ACCOUNT'];
 const CLASSIFICATIONS = ['EXISTING_CUSTOMER', 'PROSPECTIVE_CUSTOMER', 'STRATEGIC_CUSTOMER', 'OEM_CUSTOMER', 'QUALITY_CUSTOMER', 'TECHNICAL_CUSTOMER', 'OTHER'];
@@ -16,8 +16,8 @@ const PHOTO = ['PROHIBITED', 'RESTRICTED', 'ALLOWED_WITH_ESCORT', 'ALLOWED'];
 
 export { CUSTOMER_LIVE_ROUTES } from '../routes.js';
 
-export const CustomerModule: React.FC<{ route: string; user: SessionUser }> = ({ route, user }) =>
-  route === '/customers/representatives' ? <RepresentativesView /> : <AccountsView user={user} />;
+export const CustomerModule: React.FC<{ route: string; user: SessionUser } & RecordRouting> = ({ route, user, ...routing }) =>
+  route === '/customers/representatives' ? <RepresentativesView /> : <AccountsView user={user} {...routing} />;
 
 interface AccountRow {
   id: string;
@@ -31,11 +31,11 @@ interface AccountRow {
   primaryContact: string | null;
 }
 
-const AccountsView: React.FC<{ user: SessionUser }> = ({ user }) => {
+const AccountsView: React.FC<{ user: SessionUser } & RecordRouting> = ({ user, ...routing }) => {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useOpenRecord(routing);
   const list = usePagedList<AccountRow>('/api/v1/customers/accounts', { search, status });
   if (selected) return <AccountDetail id={selected} user={user} onBack={() => { setSelected(null); void list.reload(); }} />;
   const columns: ColumnDef<AccountRow>[] = [
@@ -44,7 +44,7 @@ const AccountsView: React.FC<{ user: SessionUser }> = ({ user }) => {
     { key: 'classification', header: 'Relationship', wrap: true, render: r => options([r.classification])[0].label },
     { key: 'primaryContact', header: 'Primary contact', wrap: true, render: r => r.primaryContact ?? <Muted>none</Muted> },
     { key: 'representatives', header: 'Representatives', align: 'right' },
-    { key: 'ndaRequired', header: 'NDA', render: r => (r.ndaRequired ? 'Required' : <Muted>no</Muted>) },
+    { key: 'ndaRequired', header: 'NDA', render: r => (r.ndaRequired ? 'Required' : <Muted>Not required</Muted>) },
     { key: 'status', header: 'Status', render: r => pill(r.status) },
   ];
   return (
@@ -199,8 +199,8 @@ const AccountDetail: React.FC<{ id: string; user: SessionUser; onBack: () => voi
                 rows={a.representatives}
                 cols={[
                   ['Name', r => <span>{r.name} {r.isPrimary && <Star size={12} aria-label="Primary contact" style={{ verticalAlign: '-1px' }} />}</span>],
-                  ['Role', r => [r.jobTitle, r.department].filter(Boolean).join(', ') || '—'],
-                  ['Contact', r => [r.email, r.phone].filter(Boolean).join(' · ') || '—'],
+                  ['Role', r => [r.jobTitle, r.department].filter(Boolean).join(', ') || '—', { wrap: true }],
+                  ['Contact', r => [r.email, r.phone].filter(Boolean).join(' · ') || '—', { wrap: true }],
                   ['Status', r => pill(r.status)],
                   [
                     '',
@@ -282,7 +282,7 @@ const RepresentativesView: React.FC = () => {
     { key: 'accountName', header: 'Customer', wrap: true },
     { key: 'jobTitle', header: 'Job title', wrap: true, render: r => r.jobTitle ?? '—' },
     { key: 'contact', header: 'Contact', wrap: true, render: r => [r.email, r.phone].filter(Boolean).join(' · ') || '—' },
-    { key: 'isPrimary', header: 'Primary', render: r => (r.isPrimary ? 'Yes' : <Muted>no</Muted>) },
+    { key: 'isPrimary', header: 'Primary', render: r => (r.isPrimary ? pill('PRIMARY') : null) },
     { key: 'status', header: 'Status', render: r => pill(r.status) },
   ];
   return (

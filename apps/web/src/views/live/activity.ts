@@ -48,7 +48,37 @@ const ACTION_TEXT: Record<string, string> = {
   SERVICE_OCCURRENCES_GENERATED: 'Generated scheduled visits',
   SERVICE_PREREQUISITES_CHECKED: 'Checked work prerequisites',
   SERVICE_PROVIDER_UPDATED: 'Updated a service provider',
+  CONTRACTOR_COMPANY_REGISTERED: 'Registered a contractor company',
+  CONTRACTOR_COMPANY_UPDATED: 'Updated a contractor company',
+  CONTRACTOR_COMPANY_STATUS_CHANGED: 'Changed a contractor company status',
+  CONTRACTOR_CONTRACT_CREATED: 'Added a contractor contract',
+  CONTRACTOR_CONTRACT_STATUS_CHANGED: 'Changed a contract status',
+  CONTRACTOR_WORKER_REGISTERED: 'Registered a contractor worker',
+  CONTRACTOR_WORKER_UPDATED: 'Updated a contractor worker',
+  CONTRACTOR_WORKER_STATUS_CHANGED: 'Changed a contractor worker status',
+  CONTRACTOR_WORK_ORDER_CREATED: 'Raised a contractor work order',
+  CONTRACTOR_WORK_ORDER_APPROVED: 'Approved a contractor work order',
+  CONTRACTOR_WORK_ORDER_REJECTED: 'Rejected a contractor work order',
+  CONTRACTOR_WORK_ORDER_HELD: 'Put contractor work on hold',
+  CONTRACTOR_WORK_ORDER_RESUMED: 'Resumed contractor work',
+  CONTRACTOR_WORK_ORDER_COMPLETED: 'Completed a contractor work order',
+  CONTRACTOR_WORK_ORDER_CANCELLED: 'Cancelled a contractor work order',
+  CONTRACTOR_WORKER_ASSIGNED: 'Assigned a worker to a work order',
+  CONTRACTOR_ASSIGNMENT_ENDED: 'Ended a worker assignment',
+  CONTRACTOR_PERMIT_ISSUED: 'Issued a permit to work',
+  CONTRACTOR_PERMIT_REVOKED: 'Revoked a permit to work',
+  CONTRACTOR_CHECKED_IN: 'Checked a contractor in',
+  CONTRACTOR_CHECKED_OUT: 'Checked a contractor out',
+  CONTRACTOR_ENTRY_DENIED: 'Refused contractor entry',
+  CUSTOMER_ACCOUNT_CREATED: 'Created a customer account',
+  CUSTOMER_ACCOUNT_UPDATED: 'Updated a customer account',
+  CUSTOMER_ACCOUNT_STATUS_CHANGED: 'Changed a customer account status',
+  CUSTOMER_REPRESENTATIVE_ADDED: 'Added a customer representative',
+  CUSTOMER_REPRESENTATIVE_UPDATED: 'Updated a customer representative',
 };
+
+/** Acronyms kept in capitals when a code is turned into words. */
+const ACRONYMS = new Set(['ehs', 'esg', 'hr', 'it', 'ghg', 'nda', 'vip', 'mfa']);
 
 export function describeAction(action: string): string {
   if (ACTION_TEXT[action]) return ACTION_TEXT[action];
@@ -58,7 +88,7 @@ export function describeAction(action: string): string {
 
 /** Security-relevant actions are highlighted in the activity feed and audit log. */
 export function actionTone(action: string): 'danger' | 'warning' | 'neutral' {
-  if (action === 'LOGIN_FAILED' || action === 'LOGIN_LOCKED' || action === 'REFRESH_TOKEN_REUSE') return 'danger';
+  if (action === 'LOGIN_FAILED' || action === 'LOGIN_LOCKED' || action === 'REFRESH_TOKEN_REUSE' || action === 'CONTRACTOR_ENTRY_DENIED') return 'danger';
   if (action.startsWith('USER_') || action.startsWith('MFA_') || action.startsWith('SECURITY_') || action === 'PASSWORD_CHANGED' || action === 'CREDENTIAL_SET') {
     return 'warning';
   }
@@ -67,7 +97,11 @@ export function actionTone(action: string): 'danger' | 'warning' | 'neutral' {
 
 export function roleName(code: string | null | undefined): string {
   if (!code) return '—';
-  const words = code.replace(/_/g, ' ').toLowerCase();
+  const words = code
+    .toLowerCase()
+    .split('_')
+    .map(w => (ACRONYMS.has(w) ? w.toUpperCase() : w))
+    .join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

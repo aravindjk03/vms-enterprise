@@ -303,7 +303,8 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       await audit(tx, user, request.id, 'CONTRACTOR_COMPANY_REGISTERED', 'CONTRACTOR_COMPANY', id, {
         after: { vendorCode: b.vendorCode, legalName: b.legalName, classification: b.classification, safetyRating: b.safetyRating },
       });
-      return reply.code(201).send({ id, vendorCode: b.vendorCode, status: 'ACTIVE' });
+      reply.code(201);
+      return { id, vendorCode: b.vendorCode, status: 'ACTIVE' };
     })
   );
 
@@ -387,7 +388,8 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       await audit(tx, user, request.id, 'CONTRACTOR_CONTRACT_CREATED', 'CONTRACTOR_CONTRACT', contractId, {
         after: { companyId: id, contractNumber: b.contractNumber, startDate: b.startDate, endDate: b.endDate },
       });
-      return reply.code(201).send({ id: contractId, contractNumber: b.contractNumber, status: 'ACTIVE' });
+      reply.code(201);
+      return { id: contractId, contractNumber: b.contractNumber, status: 'ACTIVE' };
     })
   );
 
@@ -501,7 +503,8 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       await audit(tx, user, request.id, 'CONTRACTOR_WORKER_REGISTERED', 'CONTRACTOR_WORKER', id, {
         after: { companyId: b.companyId, badgeNumber: b.badgeNumber, tradeSkill: b.tradeSkill },
       });
-      return reply.code(201).send({ id, badgeNumber: b.badgeNumber, status: 'ACTIVE' });
+      reply.code(201);
+      return { id, badgeNumber: b.badgeNumber, status: 'ACTIVE' };
     })
   );
 
@@ -684,7 +687,8 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       await audit(tx, user, request.id, 'CONTRACTOR_WORK_ORDER_CREATED', 'CONTRACTOR_WORK_ORDER', id, {
         after: { referenceNumber: ref, siteId: b.siteId, companyId: contract.company_id, authorizedWorkers: b.authorizedWorkerCount, status: 'PENDING_APPROVAL' },
       });
-      return reply.code(201).send({ id, referenceNumber: ref, status: 'PENDING_APPROVAL' });
+      reply.code(201);
+      return { id, referenceNumber: ref, status: 'PENDING_APPROVAL' };
     })
   );
 
@@ -807,7 +811,8 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       await audit(tx, user, request.id, 'CONTRACTOR_WORKER_ASSIGNED', 'CONTRACTOR_WORK_ORDER', wo.work_order_id, {
         after: { workerId: b.workerId, assignedFrom: from, assignedTo: to },
       });
-      return reply.code(201).send({ id: rows[0].assignment_id, status: 'ACTIVE' });
+      reply.code(201);
+      return { id: rows[0].assignment_id, status: 'ACTIVE' };
     })
   );
 
@@ -855,7 +860,8 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       await audit(tx, user, request.id, 'CONTRACTOR_PERMIT_ISSUED', 'CONTRACTOR_WORK_ORDER', wo.work_order_id, {
         after: { permitId: rows[0].permit_id, permitType: b.permitType, zoneId: b.zoneId, validFrom: b.validFrom, validTo: b.validTo },
       });
-      return reply.code(201).send({ id: rows[0].permit_id, status: 'ACTIVE' });
+      reply.code(201);
+      return { id: rows[0].permit_id, status: 'ACTIVE' };
     })
   );
 
@@ -956,9 +962,10 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
         await audit(tx, user, request.id, 'CONTRACTOR_ENTRY_DENIED', 'CONTRACTOR_WORKER', worker.contractor_worker_id, {
           after: { workOrderId: wo.work_order_id, gateId: b.gateId, reasons },
         });
-        return reply.code(409).send({
+        reply.code(409);
+        return {
           error: { code: 'ENTRY_DENIED', message: `Entry refused for ${worker.name}.`, reasons, requestId: request.id },
-        });
+        };
       }
 
       const { rows } = await tx.query<{ attendance_id: string }>(
@@ -981,7 +988,8 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       await audit(tx, user, request.id, 'CONTRACTOR_CHECKED_IN', 'CONTRACTOR_WORKER', worker.contractor_worker_id, {
         after: { attendanceId: rows[0].attendance_id, workOrderId: wo.work_order_id, gateId: b.gateId },
       });
-      return reply.code(201).send({ id: rows[0].attendance_id, workerName: worker.name, status: 'CHECKED_IN' });
+      reply.code(201);
+      return { id: rows[0].attendance_id, workerName: worker.name, status: 'CHECKED_IN' };
     })
   );
 
@@ -1037,7 +1045,7 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       const { rows } = await tx.query(
         `SELECT a.attendance_id AS "id", a.contractor_worker_id AS "workerId", p.display_name AS "workerName", w.badge_number AS "badgeNumber",
                 coalesce(c.trade_name, o.trade_name, o.legal_name) AS "companyName", wo.reference_number AS "workOrderRef",
-                a.work_order_id AS "workOrderId", s.name AS "siteName", g.name AS "gateName",
+                a.work_order_id AS "workOrderId", s.name AS "siteName", a.gate_id AS "gateId", g.name AS "gateName",
                 a.shift_date AS "shiftDate", a.entry_time AS "entryTime", a.exit_time AS "exitTime", a.hours_worked AS "hoursWorked",
                 a.presence_status AS "presenceStatus", count(*) OVER()::int AS "total"
            FROM contractor_attendance a

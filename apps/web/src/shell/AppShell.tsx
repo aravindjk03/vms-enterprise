@@ -229,7 +229,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         {banner}
-        <header
+        <header className="vms-topbar"
           style={{
             position: 'sticky',
             top: 0,

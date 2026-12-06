@@ -8,7 +8,7 @@ import type { ColumnDef } from '@vms/ui';
 import { colors, radius } from '@vms/ui/tokens';
 import type { SessionUser } from '../../../api/client.js';
 import { card, PageHeader, useApi } from '../LiveViews.js';
-import { buttonStyle, ErrorNote, fmt, fmtDate, Notice, PagedTable, pill, Section, titleWithRef, usePagedList, when } from '../service/shared.js';
+import { buttonStyle, ErrorNote, fmt, fmtDate, Notice, PagedTable, pill, reference, Section, titleWithRef, usePagedList, when } from '../service/shared.js';
 import { FilterBar, FilterSelect, has, Muted, options, SimpleTable } from '../common/forms.js';
 
 // ---------------------------------------------------------------------------
@@ -154,12 +154,12 @@ const PeopleTable: React.FC<{ people: OnSitePerson[] }> = ({ people }) =>
     <SimpleTable
       rows={people.map(p => ({ ...p, id: `${p.kind}-${p.id}` }))}
       cols={[
-        ['Name', p => <strong>{p.name}</strong>],
+        ['Name', p => <strong>{p.name}</strong>, { wrap: true }],
         ['Type', p => (p.kind === 'VISITOR' ? 'Visitor' : 'Contractor')],
-        ['Company', p => p.company ?? '—'],
-        ['Reference', p => p.reference],
-        ['Host / badge', p => p.responsible ?? '—'],
-        ['Site', p => p.siteName],
+        ['Company', p => p.company ?? '—', { wrap: true }],
+        ['Reference', p => reference(p.reference)],
+        ['Host / badge', p => p.responsible ?? '—', { wrap: true }],
+        ['Site', p => p.siteName, { wrap: true }],
         ['Since', p => when(p.since)],
         ['', p => (p.overstay ? pill('OVERDUE') : null)],
       ]}
@@ -212,15 +212,15 @@ export const MusterView: React.FC = () => {
               <SimpleTable
                 rows={d.sites.map(s => ({ ...s, id: s.siteId }))}
                 cols={[
-                  ['Site', s => s.siteName],
-                  ['Visitors', s => s.visitors],
-                  ['Contractors', s => s.contractors],
-                  ['Total', s => <strong>{s.total}</strong>],
+                  ['Site', s => s.siteName, { wrap: true }],
+                  ['Visitors', s => s.visitors, { align: 'right' }],
+                  ['Contractors', s => s.contractors, { align: 'right' }],
+                  ['Total', s => <strong>{s.total}</strong>, { align: 'right' }],
                 ]}
               />
             </Section>
           )}
-          <Section title={`People on site (${d.total})`} note={`As of ${fmt(d.generatedAt)}.`}>
+          <Section title={`People on site (${d.total})`} note={`As of ${new Date(d.generatedAt).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })}.`}>
             <PeopleTable people={d.people} />
           </Section>
         </>
@@ -329,10 +329,11 @@ export const GateDeskView: React.FC<{ user: SessionUser; navigate: (route: strin
             rows={events.data?.items ?? []}
             cols={[
               ['Time', r => when(r.timestamp)],
-              ['Person', r => r.subjectName ?? '—'],
+              ['Person', r => <strong>{r.subjectName ?? '—'}</strong>, { wrap: true }],
               ['Movement', r => (r.eventType === 'ENTRY' ? 'In' : 'Out')],
               ['Result', r => pill(r.result)],
-              ['Gate', r => r.gateName],
+              ['Reason', r => r.reason ?? '', { wrap: true }],
+              ['Gate', r => r.gateName, { wrap: true }],
             ]}
           />
         )}
@@ -426,9 +427,9 @@ export const EsgLedgerView: React.FC = () => {
               ['Source', c => options([c.domain])[0].label],
               ['Scope', c => (c.scope === 'UNMAPPED' ? <Muted>not mapped</Muted> : c.scope.replace('_', ' '))],
               ['Category', c => (c.category === 'UNMAPPED' ? <Muted>not mapped</Muted> : c.category.replace(/_/g, ' '))],
-              ['Activities', c => c.activities],
-              ['Distance (km)', c => number(c.distanceKm)],
-              ['kg CO₂e', c => (c.calculated ? number(c.co2e, 2) : <Muted>awaiting</Muted>)],
+              ['Activities', c => c.activities, { align: 'right' }],
+              ['Distance (km)', c => number(c.distanceKm), { align: 'right' }],
+              ['kg CO₂e', c => (c.calculated ? number(c.co2e, 2) : <Muted>awaiting</Muted>), { align: 'right' }],
             ]}
           />
         </Section>

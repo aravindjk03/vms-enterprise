@@ -116,6 +116,21 @@ const GateDeskView = lazyNamed(() => import('./views/live/operations/OperationsV
 const MusterView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'MusterView');
 const TaskInboxView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'TaskInboxView');
 
+const RECORD_ID = /^(.*)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** '/contractors/work-orders/<uuid>' -> the menu route and the record opened on it. */
+export function splitRecordRoute(path: string): { route: string; recordId: string | null } {
+  const m = RECORD_ID.exec(path);
+  return m ? { route: m[1], recordId: m[2].toLowerCase() } : { route: path, recordId: null };
+}
+
+/** '#/contractors/work-orders' -> '/contractors/work-orders'; null without a route in the address bar. */
+function pathFromHash(): string | null {
+  if (typeof window === 'undefined') return null;
+  const hash = decodeURIComponent(window.location.hash.slice(1));
+  return /^\/[a-z0-9/-]*$/i.test(hash) ? hash.replace(/\/+$/, '') || '/dashboard' : null;
+}
+
 export interface AppProps {
   initialRoute?: string;
   initialRole?: EnterpriseRole;
@@ -273,10 +288,40 @@ export const App: React.FC<AppProps> = ({
   demo,
 }) => {
   // Navigation & View Routing State
-  const [activeRoute, setActiveRoute] = useState<string>(initialRoute);
-  const goTo = (route: string) => {
+  // The route lives in the address bar (#/contractors/work-orders, or .../<id> with a record open) so reload,
+  // Back/Forward and shared links work. A record belongs to the route it was opened on.
+  const initialPath = splitRecordRoute(pathFromHash() ?? initialRoute);
+  const [activeRoute, setActiveRoute] = useState<string>(initialPath.route);
+  const [openRecordState, setOpenRecordState] = useState<{ route: string; id: string } | null>(
+    initialPath.recordId ? { route: initialPath.route, id: initialPath.recordId } : null
+  );
+  const recordId = openRecordState?.route === activeRoute ? openRecordState.id : null;
+  const openRecord = (id: string | null) => setOpenRecordState(id ? { route: activeRoute, id } : null);
+  const fullPath = recordId ? `${activeRoute}/${recordId}` : activeRoute;
+  useEffect(() => {
+    if (typeof window === 'undefined' || pathFromHash() === fullPath) return;
+    window.history.pushState(null, '', `${window.location.pathname}${window.location.search}#${fullPath}`);
+  }, [fullPath]);
+  useEffect(() => {
+    const onPop = () => {
+      const path = pathFromHash();
+      if (!path) return;
+      const next = splitRecordRoute(path);
+      setSelectedDetailItem(null);
+      setActiveRoute(next.route);
+      setOpenRecordState(next.recordId ? { route: next.route, id: next.recordId } : null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  // Bumped on every menu navigation, so choosing the current page again leaves its detail view for the list.
+  const [visit, setVisit] = useState(0);
+  const goTo = (path: string) => {
+    const next = splitRecordRoute(path);
     setSelectedDetailItem(null);
-    setActiveRoute(route);
+    setActiveRoute(next.route);
+    setOpenRecordState(next.recordId ? { route: next.route, id: next.recordId } : null);
+    setVisit((v) => v + 1);
   };
 
   // Authenticated Role & Scope State
@@ -724,9 +769,11 @@ export const App: React.FC<AppProps> = ({
     // Live screens of the remaining domains render only for a user whose permissions put them in the menu.
     const liveGrant = (route: string) =>
       Object.values(LIVE_NAV).some(items => items.some(i => i.route === route && (i.anyOf.length === 0 || i.anyOf.some(p => user.permissions.includes(p)))));
-    if (CONTRACTOR_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute)) return <ContractorModule route={activeRoute} user={user} />;
-    if (CUSTOMER_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute)) return <CustomerModule route={activeRoute} user={user} />;
-    const canOpen = (route: string) => allowedRoutes.has(route);
+    if (CONTRACTOR_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
+      return <ContractorModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
+    if (CUSTOMER_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
+      return <CustomerModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
+    const canOpen = (path: string) => allowedRoutes.has(splitRecordRoute(path).route);
     if (activeRoute === '/tasks' && liveGrant('/tasks')) return <TaskInboxView navigate={goTo} canOpen={canOpen} />;
     if (activeRoute === '/gate' && liveGrant('/gate')) return <GateDeskView user={user} navigate={goTo} canOpen={canOpen} />;
     if (activeRoute === '/gate/activity' && liveGrant('/gate/activity')) return <GateActivityView />;
@@ -763,11 +810,11 @@ export const App: React.FC<AppProps> = ({
       );
     }
     if (demoUser && !selectedDetailItem && DEMO_SHARED_ROUTES.includes(activeRoute)) {
-      return renderLiveContent(demoUser);
+      return <React.Fragment key={visit}>{renderLiveContent(demoUser)}</React.Fragment>;
     }
     if (session && !selectedDetailItem) {
       const live = renderLiveContent(session.user);
-      if (live) return live;
+      if (live) return <React.Fragment key={visit}>{live}</React.Fragment>;
       return (
         <>
           <SampleDataNotice text="This module is not yet connected to live data; figures shown are sample data." />
@@ -1303,7 +1350,7 @@ export const App: React.FC<AppProps> = ({
     );
   }
 
-  const roleLabel = (r: string) => r.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const roleLabel = (r: string) => r.toLowerCase().split('_').map((w) => (['ehs', 'esg', 'hr', 'it'].includes(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
   const shellGroups: ShellNavGroup[] = visibleDomains.map((d) => ({
     id: d.id,
     label: d.label,

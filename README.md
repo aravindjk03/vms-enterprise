@@ -254,7 +254,7 @@ npm run dev                             # optional: Vite UI on :3000 in demo mod
 | `npm run db:bootstrap-user` | Set a user's password (policy-checked) and optionally grant a role |
 | `npm run api:dev` / `npm run api:start` | Run the API (+ web console) |
 | `npm run build` | Typecheck and build the web console |
-| `npm test` | 336 unit / domain / render tests |
+| `npm test` | 340 unit / domain / render tests |
 | `npm run test:integration` | API + PostgreSQL end-to-end tests (needs `INTEGRATION_DATABASE_URL` of a role that can create databases) |
 
 Migrations are recorded in `schema_migrations` with a SHA-256 checksum; editing an applied migration is refused —
@@ -288,7 +288,7 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
 
 ## 📊 Verification & Test Metrics
 
-- **Unit / domain tests**: 336 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
+- **Unit / domain tests**: 340 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
   permission-gated rendering of every live console screen
 - **Integration tests**: 42 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
   role refusal, login lockout, visitor lifecycle with segregation of duties (including secondary HOST roles),

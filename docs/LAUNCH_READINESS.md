@@ -77,6 +77,18 @@ certification or a compliance attestation.
   so the sign-in page and everyday console download about a third of the former script (main 378 kB plus cached
   React and vendor chunks, previously one 1,066 kB file).
 
+## Fixed: second review pass (seeded data, three roles, 390 and 1440 px)
+
+| Area | Problem | Fix |
+|---|---|---|
+| API correctness | Handlers called `reply.send()` inside the database transaction, so the response left before COMMIT. A client acting on it at once could read uncommitted state: a second company with the same tax ID was accepted, and a replayed refresh token's "all sessions revoked" was not yet visible. Integration runs failed intermittently (4 of 5 runs) | Bodies are returned and sent after the commit (13 handlers); a test fails the build if `reply.send()` appears inside a transaction again. 6 of 6 consecutive integration runs pass |
+| Navigation | The address never changed: reload went to the dashboard, Back left the app, links could not be shared; choosing the current menu item did not leave a detail page | Routes and open records live in the address (`#/contractors/work-orders/<id>`): reload, Back/Forward and links work, and the approvals inbox opens the record itself |
+| Tables on phones | Wrapped columns could shrink to one character, breaking words letter by letter | Wrapping columns keep a readable width and the table scrolls sideways, with a shaded edge where more columns are hidden |
+| Visitor register | Approve/Reject shown to people the server refuses (the registrar, a host for others' visits); reject and cancel were one click with no reason; every filter page was titled "Visitor register" | Buttons follow the server's rules; reject and cancel ask for a reason kept in the audit log; each menu view has its own title; host/site and scheduled/arrival grouped so actions fit |
+| Gate check-in | A refusal was one run-on sentence; checking a worker out required choosing a work order first | Each refusal reason on its own line; check-out uses the entry gate when none is chosen |
+| Wording | "1 visits", "Ehs manager", "Oem customer", raw activity codes for contractor and customer actions, full dates for today's times | Plurals, acronyms (EHS, ESG, OEM, NDA, HR, IT), plain-language activity for every new action, "Today, 3:32 PM" |
+| Details | Expired insurance shown only in red; "Mark complete" offered while workers were on site; the work-order decision packed into one field; the new work-order form started without a site; the muster printout included the menu and showed "Today" | "Expired" spelled out; completion disabled with the reason; approver and decision note shown separately; the user's site preselected; print shows only the list, with the full date and time |
+
 ## Added: contractor, customer and operations modules (migration 012)
 
 | Area | What works |
@@ -108,7 +120,7 @@ refused after the visit window or more than 12 hours early; a flaky approval-eng
 | Check | Result |
 |---|---|
 | `npx tsc --noEmit` | 0 errors (also from a clean clone of the branch) |
-| `npm test` | 336 / 336 pass |
+| `npm test` | 340 / 340 pass |
 | `npm run test:integration` | 42 / 42 pass (below) |
 | Migrations | fresh database: 12 applied, 19 roles per tenant; re-run: no-op |
 | `npm run build:web` | builds with no size warnings; main script 378 kB (92 kB gzip) + React 219 kB + vendor 53 kB, screens loaded on demand |

@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowUpDown, ArrowUp, ArrowDown, Inbox, AlertTriangle, Loader2 } from 'lucide-react';
 import { colors, typography } from '../../tokens.js';
 import { Checkbox } from '../foundation/Checkbox.js';
+import { HorizontalScroll } from './HorizontalScroll.js';
 
 export interface ColumnDef<T> {
   key: string;
@@ -128,7 +129,7 @@ export function DataTable<T extends Record<string, unknown>>({
       )}
 
       {/* Table scroll container */}
-      <div style={{ overflowX: 'auto', width: '100%', position: 'relative' }}>
+      <HorizontalScroll>
         <table
           style={{
             width: '100%',
@@ -307,8 +308,10 @@ export function DataTable<T extends Record<string, unknown>>({
                             color: colors.slate[800],
                             textAlign: col.align || 'left',
                             whiteSpace: col.wrap ? 'normal' : 'nowrap',
-                            minWidth: col.minWidth,
-                            overflowWrap: col.wrap ? 'anywhere' : undefined,
+                            // A wrapping column keeps a readable width; on narrow screens the table scrolls sideways
+                            // instead of breaking words letter by letter.
+                            minWidth: col.minWidth ?? (col.wrap ? '150px' : undefined),
+                            overflowWrap: col.wrap ? 'break-word' : undefined,
                           }}
                         >
                           {col.render ? col.render(item, idx) : (value != null ? String(value) : '—')}
@@ -321,7 +324,7 @@ export function DataTable<T extends Record<string, unknown>>({
             )}
           </tbody>
         </table>
-      </div>
+      </HorizontalScroll>
     </div>
   );
 }

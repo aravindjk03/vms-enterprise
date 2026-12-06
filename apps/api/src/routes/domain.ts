@@ -194,7 +194,7 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
                 v.scheduled_start AS "scheduledStart", v.scheduled_end AS "scheduledEnd",
                 v.actual_entry AS "actualEntry", v.actual_exit AS "actualExit",
                 p.display_name AS "visitorName", v.metadata->>'companyName' AS "companyName",
-                v.site_id AS "siteId", s.name AS "siteName", h.full_name AS "hostName", v.created_at AS "createdAt",
+                v.site_id AS "siteId", s.name AS "siteName", h.full_name AS "hostName", v.created_at AS "createdAt", v.created_by AS "createdBy", v.host_user_id AS "hostUserId",
                 count(*) OVER()::int AS "total"
            FROM visitor_transactions v
            JOIN persons p ON p.person_id = v.person_id
@@ -279,7 +279,8 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
         requestId: request.id,
         after: { referenceNumber: ref, siteId: body.siteId, status: 'PENDING' },
       });
-      return reply.code(201).send({ id, referenceNumber: ref, status: 'PENDING' });
+      reply.code(201);
+      return { id, referenceNumber: ref, status: 'PENDING' };
     })
   );
 

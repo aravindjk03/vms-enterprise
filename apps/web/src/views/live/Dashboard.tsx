@@ -82,6 +82,7 @@ export const LiveDashboard: React.FC<{
   const requestApprovals = useApi<Paged<unknown>>(has(user, 'SERVICE_APPROVE') ? '/api/v1/service/requests?status=SUBMITTED&limit=1' : null);
   const acceptance = useApi<Paged<unknown>>(has(user, 'SERVICE_ACCEPT') ? '/api/v1/service/work-orders?status=COMPLETION_SUBMITTED&limit=1' : null);
   const workOrderApprovals = useApi<Paged<unknown>>(has(user, 'SERVICE_APPROVE') ? '/api/v1/service/work-orders?status=PENDING_APPROVAL&limit=1' : null);
+  const inbox = useApi<{ counts: Record<string, number> }>(has(user, 'CONTRACTOR_APPROVE') ? '/api/v1/tasks/inbox' : null);
   const activity = useApi<Paged<AuditRow>>(has(user, 'AUDIT_LOG_READ') ? '/api/v1/audit-logs?limit=8' : null);
   // Rounded to the minute so the request (and its cache key) is stable across re-renders.
   const [dayAgo] = React.useState(() => new Date(Math.floor((Date.now() - 86_400_000) / 60_000) * 60_000).toISOString());
@@ -99,7 +100,7 @@ export const LiveDashboard: React.FC<{
   });
   const refreshing = summary.loading || visits.loading || activity.loading;
   const refreshAll = () => {
-    for (const r of [summary, visits, exceptions, requestApprovals, workOrderApprovals, acceptance, activity, failedSignIns]) void r.reload();
+    for (const r of [summary, visits, exceptions, requestApprovals, workOrderApprovals, acceptance, activity, failedSignIns, inbox]) void r.reload();
   };
 
   const kpis: Array<{
@@ -152,9 +153,9 @@ export const LiveDashboard: React.FC<{
     {
       label: 'Contractor work open',
       value: s?.openWorkOrders,
-      hint: 'Contractor work orders in progress',
+      hint: 'Awaiting approval, approved or under way',
       icon: <HardHat size={18} />,
-      route: '/contractors/companies',
+      route: '/contractors/work-orders',
       accent: '#b45309',
     },
   ];
@@ -171,7 +172,7 @@ export const LiveDashboard: React.FC<{
     attention.push({
       key: 'visits',
       count: s!.visitorApprovalsPending!,
-      text: 'visits waiting for approval',
+      text: plural(s!.visitorApprovalsPending!, 'visit', 'visits') + ' waiting for approval',
       route: '/visitors/approvals',
       tone: 'warning',
     });
@@ -179,7 +180,7 @@ export const LiveDashboard: React.FC<{
     attention.push({
       key: 'req',
       count: requestApprovals.data!.total,
-      text: 'service requests waiting for approval',
+      text: plural(requestApprovals.data!.total, 'service request', 'service requests') + ' waiting for approval',
       route: '/services',
       tone: 'warning',
     });
@@ -187,7 +188,7 @@ export const LiveDashboard: React.FC<{
     attention.push({
       key: 'wo',
       count: workOrderApprovals.data!.total,
-      text: 'work orders waiting for approval',
+      text: plural(workOrderApprovals.data!.total, 'service work order', 'service work orders') + ' waiting for approval',
       route: '/services/work-orders',
       tone: 'warning',
     });
@@ -195,7 +196,7 @@ export const LiveDashboard: React.FC<{
     attention.push({
       key: 'acc',
       count: acceptance.data!.total,
-      text: 'completed jobs waiting for your acceptance',
+      text: plural(acceptance.data!.total, 'completed job', 'completed jobs') + ' waiting for your acceptance',
       route: '/services/work-orders',
       tone: 'warning',
     });
@@ -203,15 +204,24 @@ export const LiveDashboard: React.FC<{
     attention.push({
       key: 'exc',
       count: exceptions.data!.total,
-      text: 'open service exceptions',
+      text: plural(exceptions.data!.total, 'open service exception', 'open service exceptions'),
       route: '/services/exceptions',
       tone: 'danger',
+    });
+  const contractorApprovals = inbox.data?.counts?.CONTRACTOR_WORK_ORDER_APPROVAL ?? 0;
+  if (contractorApprovals > 0)
+    attention.push({
+      key: 'cwo',
+      count: contractorApprovals,
+      text: plural(contractorApprovals, 'contractor work order', 'contractor work orders') + ' waiting for approval',
+      route: '/contractors/work-orders',
+      tone: 'warning',
     });
   if ((failedSignIns.data?.total ?? 0) > 0)
     attention.push({
       key: 'auth',
       count: failedSignIns.data!.total,
-      text: 'failed sign-in attempts in the last 24 hours',
+      text: plural(failedSignIns.data!.total, 'failed sign-in attempt', 'failed sign-in attempts') + ' in the last 24 hours',
       route: '/admin/audit',
       tone: 'info',
     });
@@ -706,3 +716,8 @@ const Panel: React.FC<{
 );
 
 const Empty: React.FC<{ text: string }> = ({ text }) => <p style={{ margin: '8px 0', fontSize: '13px', color: colors.slate[500] }}>{text}</p>;
+
+/** '1 visit', '3 visits' (the count is shown beside the text). */
+function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many;
+}

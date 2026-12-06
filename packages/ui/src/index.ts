@@ -37,6 +37,7 @@ export * from './components/layout/Accordion.js';
 
 // Data Components
 export * from './components/data/DataTable.js';
+export * from './components/data/HorizontalScroll.js';
 export * from './components/data/FilterBar.js';
 export * from './components/data/Pagination.js';
 export * from './components/data/Search.js';

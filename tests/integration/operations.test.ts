@@ -98,6 +98,10 @@ describe('Contractor, customer and operations (API + PostgreSQL)', { skip: !ADMI
     assert.equal(far.items.length, 0);
     assert.ok(far.total >= 0);
     const all = (await admin.get('/api/v1/visitors')).json();
+    // The console needs the registrar and host to offer approval only to someone allowed to decide.
+    if (all.items.length) {
+      assert.ok('createdBy' in all.items[0] && 'hostUserId' in all.items[0]);
+    }
     assert.equal(far.total, all.total);
   });
 
@@ -190,7 +194,9 @@ describe('Contractor, customer and operations (API + PostgreSQL)', { skip: !ADMI
 
     // The EHS manager sees it in the task inbox, the creator does not.
     const inbox = (await ehs.get('/api/v1/tasks/inbox')).json();
-    assert.ok(inbox.items.some((i: { id: string; kind: string }) => i.id === workOrderId && i.kind === 'CONTRACTOR_WORK_ORDER_APPROVAL'));
+    const item = inbox.items.find((i: { id: string; kind: string }) => i.id === workOrderId && i.kind === 'CONTRACTOR_WORK_ORDER_APPROVAL');
+    assert.ok(item);
+    assert.equal(item.route, `/contractors/work-orders/${workOrderId}`, 'the inbox opens the work order itself');
     const creatorInbox = (await siteAdmin.get('/api/v1/tasks/inbox')).json();
     assert.ok(!creatorInbox.items.some((i: { id: string }) => i.id === workOrderId));
 
@@ -264,6 +270,7 @@ describe('Contractor, customer and operations (API + PostgreSQL)', { skip: !ADMI
     const attendance = (await siteAdmin.get(`/api/v1/contractors/attendance?workOrderId=${workOrderId}`)).json();
     assert.equal(attendance.total, 1);
     assert.equal(attendance.items[0].exitTime !== null, true);
+    assert.equal(attendance.items[0].gateId, DET_GATE, 'the entry gate is returned so a worker can be checked out without choosing one');
 
     const actions = (await admin.get(`/api/v1/audit-logs?entityId=${workOrderId}`)).json().items.map((i: { action: string }) => i.action);
     for (const a of ['CONTRACTOR_WORK_ORDER_CREATED', 'CONTRACTOR_WORK_ORDER_APPROVED', 'CONTRACTOR_PERMIT_ISSUED', 'CONTRACTOR_WORK_ORDER_HELD', 'CONTRACTOR_WORK_ORDER_COMPLETED']) {

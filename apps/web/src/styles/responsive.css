@@ -108,3 +108,27 @@ textarea:focus-visible,
     padding: 0 11px !important;
   }
 }
+
+/* Printing (muster roll-call, lists): only the page content, no menu, header or buttons. */
+@media print {
+  nav[aria-label='Main navigation'],
+  .vms-topbar,
+  button,
+  select,
+  input[type='search'] {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  table {
+    page-break-inside: auto;
+  }
+  tr {
+    page-break-inside: avoid;
+  }
+}

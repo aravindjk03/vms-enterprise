@@ -167,7 +167,8 @@ export async function registerCustomerRoutes(app: FastifyInstance, ctx: RouteCon
       await audit(tx, user, request.id, 'CUSTOMER_ACCOUNT_CREATED', 'CUSTOMER_ACCOUNT', id, {
         after: { accountCode: b.accountCode, accountName: b.accountName, tier: b.tier, ndaRequired: b.ndaRequired },
       });
-      return reply.code(201).send({ id, accountCode: b.accountCode, status: 'ACTIVE' });
+      reply.code(201);
+      return { id, accountCode: b.accountCode, status: 'ACTIVE' };
     })
   );
 
@@ -263,7 +264,8 @@ export async function registerCustomerRoutes(app: FastifyInstance, ctx: RouteCon
       await audit(tx, user, request.id, 'CUSTOMER_REPRESENTATIVE_ADDED', 'CUSTOMER_ACCOUNT', id, {
         after: { representativeId: rows[0].rep_id, name: `${b.firstName} ${b.lastName}`, isPrimary: b.isPrimary },
       });
-      return reply.code(201).send({ id: rows[0].rep_id, status: 'ACTIVE' });
+      reply.code(201);
+      return { id: rows[0].rep_id, status: 'ACTIVE' };
     })
   );
 

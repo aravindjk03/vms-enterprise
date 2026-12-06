@@ -305,9 +305,10 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: RouteContext
           [session.session_id, reuseGraceSeconds]
         );
         if (rotatedJustNow.rowCount) {
-          return reply.code(409).send({
+          reply.code(409);
+          return {
             error: { code: 'REFRESH_RACE', message: 'The session was refreshed in another tab. Retry.', requestId: request.id },
-          });
+          };
         }
         // A rotated-out refresh token was replayed: treat as theft and end every session of the user.
         await tx.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [session.user_id]);
@@ -322,7 +323,8 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: RouteContext
           reason: 'revoked refresh token presented; all sessions revoked',
         });
         clearRefreshCookie(reply, secureCookies);
-        return reply.code(401).send({ error: { code: 'SESSION_REVOKED', message: 'Session is no longer valid.', requestId: request.id } });
+        reply.code(401);
+        return { error: { code: 'SESSION_REVOKED', message: 'Session is no longer valid.', requestId: request.id } };
       }
       if (session.expires_at.getTime() <= Date.now()) {
         clearRefreshCookie(reply, secureCookies);
