@@ -8,10 +8,10 @@ import { MasterDataView } from '../apps/web/src/views/MasterDataView.js';
 import { WorkflowBuilderView } from '../apps/web/src/views/WorkflowBuilderView.js';
 import { TaskCenterView } from '../apps/web/src/views/TaskCenterView.js';
 import { RulesEngineView } from '../apps/web/src/views/RulesEngineView.js';
-import { App } from '../apps/web/src/App.js';
+import { renderApp } from './render-app.js';
 
 describe('Part 5: UI Views & Routing Server-Side Rendering (SSR)', () => {
-  it('1. Renders MasterDataView with category selector, domain ribbon, and records table', () => {
+  it('1. Renders MasterDataView with category selector, domain ribbon, and records table', async () => {
     const html = renderToString(React.createElement(MasterDataView, { userRole: 'SUPER_ADMIN' }));
 
     assert.ok(html.includes('Enterprise Master Data Management'), 'Missing title');
@@ -23,7 +23,7 @@ describe('Part 5: UI Views & Routing Server-Side Rendering (SSR)', () => {
     assert.ok(html.includes('Sensitive Category'), 'Missing Sensitive Category badge');
   });
 
-  it('2. Renders WorkflowBuilderView with 3-pane layout (Palette, Canvas, Inspector)', () => {
+  it('2. Renders WorkflowBuilderView with 3-pane layout (Palette, Canvas, Inspector)', async () => {
     const html = renderToString(React.createElement(WorkflowBuilderView, { userRole: 'SUPER_ADMIN' }));
 
     assert.ok(html.includes('Enterprise Workflow Builder'), 'Missing title');
@@ -35,7 +35,7 @@ describe('Part 5: UI Views & Routing Server-Side Rendering (SSR)', () => {
     assert.ok(html.includes('Published Version Protected') || html.includes('IMMUTABLE'), 'Missing immutability protection text');
   });
 
-  it('3. Renders TaskCenterView with persona tabs, SLA indicators, and action buttons', () => {
+  it('3. Renders TaskCenterView with persona tabs, SLA indicators, and action buttons', async () => {
     const html = renderToString(React.createElement(TaskCenterView, { userRole: 'SUPER_ADMIN' }));
 
     assert.ok(html.includes('Enterprise Task Center'), 'Missing title');
@@ -50,7 +50,7 @@ describe('Part 5: UI Views & Routing Server-Side Rendering (SSR)', () => {
     assert.ok(html.includes('Delegate'), 'Missing Delegate button');
   });
 
-  it('4. Renders RulesEngineView with rules matrix and live policy simulator', () => {
+  it('4. Renders RulesEngineView with rules matrix and live policy simulator', async () => {
     const html = renderToString(React.createElement(RulesEngineView));
 
     assert.ok(html.includes('Declarative Business Rules &amp; Policy Engine') || html.includes('Declarative Business Rules & Policy Engine'), 'Missing title');
@@ -61,21 +61,21 @@ describe('Part 5: UI Views & Routing Server-Side Rendering (SSR)', () => {
     assert.ok(html.includes('PRIORITY 1'), 'Missing priority badge');
   });
 
-  it('5. App routes /tasks, /admin/master-data, /admin/workflows, and /admin/rules correctly', () => {
+  it('5. App routes /tasks, /admin/master-data, /admin/workflows, and /admin/rules correctly', async () => {
     // Tasks route
-    const tasksAppHtml = renderToString(React.createElement(App, { initialRoute: '/tasks' }));
+    const tasksAppHtml = await renderApp({ initialRoute: '/tasks' });
     assert.ok(tasksAppHtml.includes('Enterprise Task Center'));
 
     // Master Data admin route
-    const masterDataAppHtml = renderToString(React.createElement(App, { initialRoute: '/admin/master-data' }));
+    const masterDataAppHtml = await renderApp({ initialRoute: '/admin/master-data' });
     assert.ok(masterDataAppHtml.includes('Enterprise Master Data Management'));
 
     // Workflow Builder admin route
-    const workflowAppHtml = renderToString(React.createElement(App, { initialRoute: '/admin/workflows' }));
+    const workflowAppHtml = await renderApp({ initialRoute: '/admin/workflows' });
     assert.ok(workflowAppHtml.includes('Enterprise Workflow Builder'));
 
     // Rules Engine admin route
-    const rulesAppHtml = renderToString(React.createElement(App, { initialRoute: '/admin/rules' }));
+    const rulesAppHtml = await renderApp({ initialRoute: '/admin/rules' });
     assert.ok(rulesAppHtml.includes('Declarative Business Rules &amp; Policy Engine') || rulesAppHtml.includes('Declarative Business Rules & Policy Engine'));
   });
 });

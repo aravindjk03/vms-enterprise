@@ -4,11 +4,11 @@ import React from 'react';
 import { renderToString } from 'react-dom/server';
 
 // Import App and CustomerManagementView
-import { App } from '../apps/web/src/App.js';
+import { renderApp } from './render-app.js';
 import { CustomerManagementView, type CustomerSubView } from '../apps/web/src/views/customer/CustomerManagementView.js';
 
 test('Part 7: Customer Management View & SSR Rendering Verification', async (t) => {
-  await t.test('1. renders CustomerManagementView Executive Dashboard with KPIs and Scope 3 Footprint', () => {
+  await t.test('1. renders CustomerManagementView Executive Dashboard with KPIs and Scope 3 Footprint', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'DASHBOARD' }));
     assert.ok(html.includes('Customer Management &amp; Delegations') || html.includes('Customer Management & Delegations'));
     assert.ok(!html.includes('Part 7'), 'internal build references are not shown to users');
@@ -20,7 +20,7 @@ test('Part 7: Customer Management View & SSR Rendering Verification', async (t) 
     assert.ok(html.includes('Precedence Hierarchy Rules'));
   });
 
-  await t.test('2. renders Customer Accounts subview with account directory and tiers', () => {
+  await t.test('2. renders Customer Accounts subview with account directory and tiers', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'ACCOUNTS' }));
     assert.ok(html.includes('Enterprise Customer Accounts'));
     assert.ok(html.includes('CUS-ACC-TSLA'));
@@ -30,7 +30,7 @@ test('Part 7: Customer Management View & SSR Rendering Verification', async (t) 
     assert.ok(html.includes('Bilateral NDA'));
   });
 
-  await t.test('3. renders Customer Representatives subview with canonical profiles and designations', () => {
+  await t.test('3. renders Customer Representatives subview with canonical profiles and designations', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'REPRESENTATIVES' }));
     assert.ok(html.includes('Customer Representatives Directory'));
     assert.ok(html.includes('David Vance'));
@@ -39,7 +39,7 @@ test('Part 7: Customer Management View & SSR Rendering Verification', async (t) 
     assert.ok(html.includes('TPS Audit Division'));
   });
 
-  await t.test('4. renders All Customer Visits Master Registry with status badges and transport info', () => {
+  await t.test('4. renders All Customer Visits Master Registry with status badges and transport info', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'VISITS' }));
     assert.ok(html.includes('All Customer Visit Transactions'));
     assert.ok(html.includes('CUS-2026-000101'));
@@ -48,7 +48,7 @@ test('Part 7: Customer Management View & SSR Rendering Verification', async (t) 
     assert.ok(html.includes('INSIDE'));
   });
 
-  await t.test('5. renders New Customer Visit form with progressive disclosure Sections A to I', () => {
+  await t.test('5. renders New Customer Visit form with progressive disclosure Sections A to I', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'NEW' }));
     assert.ok(html.includes('Section A — Customer Account Selection'));
     assert.ok(html.includes('Section B — Visit Type, Purpose &amp; Agenda') || html.includes('Section B — Visit Type, Purpose & Agenda'));
@@ -62,7 +62,7 @@ test('Part 7: Customer Management View & SSR Rendering Verification', async (t) 
     assert.ok(html.includes('Submit Customer Visit'));
   });
 
-  await t.test('6. renders specialized customer subviews cleanly (Audits, Inspections, Delegations)', () => {
+  await t.test('6. renders specialized customer subviews cleanly (Audits, Inspections, Delegations)', async () => {
     const auditHtml = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'AUDITS' }));
     assert.ok(auditHtml.includes('Customer Audits (IATF / VDA 6.3 / ISO)'));
 
@@ -73,14 +73,14 @@ test('Part 7: Customer Management View & SSR Rendering Verification', async (t) 
     assert.ok(delegHtml.includes('Customer Delegations &amp; Group Transport') || delegHtml.includes('Customer Delegations & Group Transport'));
   });
 
-  await t.test('7. renders Legal / Bilateral NDA Console with agreement vault', () => {
+  await t.test('7. renders Legal / Bilateral NDA Console with agreement vault', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'NDA' }));
     assert.ok(html.includes('Bilateral Non-Disclosure Agreements (NDA) Vault'));
     assert.ok(html.includes('NDA-2025-TSLA-0881'));
     assert.ok(html.includes('NDA-2024-TYTA-0019'));
   });
 
-  await t.test('8. renders Customer ESG Activity Traceability Ledger with Scope 3 Cat 6 provenance', () => {
+  await t.test('8. renders Customer ESG Activity Traceability Ledger with Scope 3 Cat 6 provenance', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'TRACEABILITY' }));
     assert.ok(html.includes('Customer ESG / GHG Scope 3 Category 6 Traceability Ledger'));
     assert.ok(html.includes('GHA-CUS-000101'));
@@ -88,21 +88,21 @@ test('Part 7: Customer Management View & SSR Rendering Verification', async (t) 
     assert.ok(html.includes('Total Customer Footprint'));
   });
 
-  await t.test('9. renders Customer Visit History timeline', () => {
+  await t.test('9. renders Customer Visit History timeline', async () => {
     const html = renderToString(React.createElement(CustomerManagementView, { initialSubView: 'HISTORY' }));
     assert.ok(html.includes('Customer Domain Audit &amp; Historical Lifecycle Ledger') || html.includes('Customer Domain Audit & Historical Lifecycle Ledger'));
     assert.ok(html.includes('Partial Delegation Arrival Check-in'));
     assert.ok(html.includes('Voltaris IATF Audit Team Checked In'));
   });
 
-  await t.test('10. App component routes /customers to CustomerManagementView', () => {
-    const html = renderToString(React.createElement(App, { initialRoute: '/customers' }));
+  await t.test('10. App component routes /customers to CustomerManagementView', async () => {
+    const html = await renderApp({ initialRoute: '/customers' });
     assert.ok(html.includes('Customer Management &amp; Delegations') || html.includes('Customer Management & Delegations'));
     assert.ok(!html.includes('Part 7'), 'internal build references are not shown to users');
   });
 
-  await t.test('11. App component routes /customers/audits and subroutes to CustomerManagementView', () => {
-    const html = renderToString(React.createElement(App, { initialRoute: '/customers/audits' }));
+  await t.test('11. App component routes /customers/audits and subroutes to CustomerManagementView', async () => {
+    const html = await renderApp({ initialRoute: '/customers/audits' });
     assert.ok(html.includes('Customer Audits (IATF / VDA 6.3 / ISO)'));
   });
 });

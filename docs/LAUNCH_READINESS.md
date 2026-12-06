@@ -72,7 +72,34 @@ certification or a compliance attestation.
   file, AI Copilot states it is not connected, the live header no longer shows a simulated emergency siren, sample
   notifications or sync states.
 * **Live data screens**: visitor register pages through all visits and lets the operator pick the gate (active gates
-  only, own site first); contractor, customer and audit tables page with totals; service lists keep Status visible.
+  only, own site first); audit tables page with totals; service lists keep Status visible.
+* **Contractor, customer and operations modules** replace their sample screens (see below). Screens load on first use,
+  so the sign-in page and everyday console download about a third of the former script (main 378 kB plus cached
+  React and vendor chunks, previously one 1,066 kB file).
+
+## Added: contractor, customer and operations modules (migration 012)
+
+| Area | What works |
+|---|---|
+| Contractor companies & contracts | Register (duplicate tax IDs refused), edit, suspend/reactivate with a recorded reason; contracts limited to authorized sites and dates |
+| Workers | Directory, badge numbers, suspension also ends the worker's active assignments |
+| Work orders | Raised inside a contract's period and sites → approved or rejected by someone other than the requester → held/resumed → completed or cancelled only when nobody is on site |
+| Assignments & permits | Workers of the same company, active, within dates; headcount cap enforced; permits to work issued by EHS (`PTW_APPROVE`) for a zone at the work-order site, at most 31 days, revocable |
+| Gate check-in | Decided by the server with every failed condition listed (company status and insurance, contract, work order and its dates, worker status and medical fitness, assignment, permit to work, headcount, already on site); refusals are written to the gate ledger and audit log; first entry starts the work order; check-out records hours |
+| Customers | Accounts (duplicate tax IDs refused), representatives with exactly one primary contact |
+| My approvals | One inbox for visitor, contractor work-order, service request, service work-order and completion decisions; items you raised are left out |
+| Gate desk & muster | Today's movements and refusals, people on site per site with overstay flags, CSV export (spreadsheet-formula safe) and print |
+| GHG ledger | Activities and totals by source and category; unmapped activities counted as awaiting calculation, nothing estimated |
+
+Database (migration 012): decision and audit columns on work orders, status reasons, representative contact fields,
+unique partial indexes that make a double check-in or duplicate active assignment impossible even under concurrency,
+and list indexes. Permissions: `CONTRACTOR_APPROVE` is now held by site administrators, organization administrators
+and EHS managers, and `CONTRACTOR_GATE_CHECKIN` by security managers, guards, gate operators and site administrators
+(previously only super administrators could run these duties).
+
+API audit fixes in the same change: database constraint errors return 400/409 without SQL detail instead of 500;
+`PUT` allowed by CORS; list totals stay correct past the last page; unknown visitor types are a 400; visitor check-in
+refused after the visit window or more than 12 hours early; a flaky approval-engine test made deterministic.
 * **Content**: no internal build-part references in the UI; the sample tenant is fictional (Northwind Tyres &
   Polymers) and sample contacts use the reserved `.example` mail domain.
 
@@ -81,10 +108,10 @@ certification or a compliance attestation.
 | Check | Result |
 |---|---|
 | `npx tsc --noEmit` | 0 errors (also from a clean clone of the branch) |
-| `npm test` | 329 / 329 pass (also from a clean clone) |
-| `npm run test:integration` | 34 / 34 pass (below) |
-| Migrations | fresh database: 11 applied, 19 roles per tenant; re-run: no-op |
-| `npm run build:web` | builds; main script 1013 kB (244 kB gzip), stylesheet 25 kB |
+| `npm test` | 336 / 336 pass |
+| `npm run test:integration` | 42 / 42 pass (below) |
+| Migrations | fresh database: 12 applied, 19 roles per tenant; re-run: no-op |
+| `npm run build:web` | builds with no size warnings; main script 378 kB (92 kB gzip) + React 219 kB + vendor 53 kB, screens loaded on demand |
 | `npm audit` and `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Screen sweep | live: 281 screen visits per width for admin, service manager, EHS lead, guard and host at 390 and 1440 px; no horizontal overflow, no menu item blocked, no console or page errors. Demo: 7 demo accounts signed in, menus checked against their roles |
 | Browser workflows | Two-step: set up from the account menu with the QR code → 10 recovery codes → require it for administrators → sign in with password + code (wrong code refused) → sign in with a recovery code → a site administrator without it is sent to the setup page and reaches the console only after setting it up. Access: create user → one-time password → edit roles → reset (old password refused) → forced change at first sign-in → role-limited menu → suspend (sign-in refused) → own account read-only. Service (5 roles, 19 steps) and Visitor workflows from the first pass |
@@ -107,8 +134,8 @@ correction chains, recurrence, analytics, provider site scoping, request/schedul
 
 * **CI on GitHub** has not run: GitHub refuses to start Actions jobs on this account ("account is locked due to a billing
   issue"). The Docker image build therefore has not been verified (no Docker daemon in the development container).
-* **Preview modules** (material, vehicle, transport, access, documents, safety, emergency, ESG, analytics, AI copilot,
-  most admin screens, task center) still show sample data. They are labelled, but they are not product features yet.
+* **Preview modules** (material, vehicle, transport, access, documents, safety, analytics, AI copilot, master data,
+  workflow and rules builders, delegated/overdue task views) still show sample data. They are labelled, but they are not product features yet.
 * **Integrations** that do not exist yet: safety/permit, gate hardware and access control, notification delivery,
   document upload, an AI model. The UI and API say so where they appear.
 * **Single sign-on** (SAML/OIDC) and security keys (WebAuthn/passkeys) are not built; accounts use passwords plus

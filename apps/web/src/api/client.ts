@@ -49,7 +49,9 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
-    public readonly details?: Array<{ path: string; message: string }>
+    public readonly details?: Array<{ path: string; message: string }>,
+    /** Why a gate or eligibility check refused (e.g. contractor entry), one plain sentence each. */
+    public readonly reasons?: string[]
   ) {
     super(message);
   }
@@ -81,7 +83,7 @@ export function setSessionLostHandler(handler: () => void): void {
 async function parseError(res: Response): Promise<ApiError> {
   try {
     const body = await res.json();
-    return new ApiError(res.status, body?.error?.code ?? 'ERROR', body?.error?.message ?? res.statusText, body?.error?.details);
+    return new ApiError(res.status, body?.error?.code ?? 'ERROR', body?.error?.message ?? res.statusText, body?.error?.details, Array.isArray(body?.error?.reasons) ? body.error.reasons : undefined);
   } catch {
     return new ApiError(res.status, 'ERROR', res.statusText || 'Request failed');
   }

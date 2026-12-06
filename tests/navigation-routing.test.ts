@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
-import { App } from '../apps/web/src/App.js';
+import { renderApp } from './render-app.js';
 
 test('Section 41 Page Inventory & Route Dispatch Verification', async (t) => {
   const inventoryRoutes = [
@@ -57,8 +57,8 @@ test('Section 41 Page Inventory & Route Dispatch Verification', async (t) => {
     '/admin',
   ];
 
-  await t.test('App renders with full TopBar and 18-domain navigation hierarchy', () => {
-    const html = renderToString(React.createElement(App));
+  await t.test('App renders with full TopBar and 18-domain navigation hierarchy', async () => {
+    const html = await renderApp({});
     assert.ok(html.includes('VMS Enterprise'), 'Top Bar brand must render');
     assert.ok(html.includes('Visitor'), 'Visitor domain in LeftNav');
     assert.ok(html.includes('Customer'), 'Customer domain in LeftNav');
@@ -78,16 +78,15 @@ test('Section 41 Page Inventory & Route Dispatch Verification', async (t) => {
     assert.ok(html.includes('Administration'), 'Admin domain in LeftNav');
   });
 
-  await t.test('Section 6 full navigation hierarchy items are present in nav structure', () => {
-    const appElement = React.createElement(App);
-    const html = renderToString(appElement);
+  await t.test('Section 6 full navigation hierarchy items are present in nav structure', async () => {
+    const html = await renderApp({});
     // The sidebar is a labelled navigation landmark
     assert.ok(html.includes('aria-label="Main navigation"'), 'Main navigation rendered');
   });
 
-  await t.test('All Section 41 inventory routes render correctly without crashing', () => {
+  await t.test('All Section 41 inventory routes render correctly without crashing', async () => {
     for (const route of inventoryRoutes) {
-      const html = renderToString(React.createElement(App, { initialRoute: route }));
+      const html = await renderApp({ initialRoute: route });
       assert.ok(html.length > 500, `Route ${route} should render non-empty HTML`);
       assert.ok(html.includes('VMS Enterprise'), `Route ${route} must include TopBar brand`);
     }

@@ -187,9 +187,13 @@ Administrators manage access in the console under **Administration → Users** a
 | Overview: figures the role may see, items needing attention, latest visits, recent activity | **Live** |
 | Visitor register: pre-register → approve/reject → gate check-in → check-out, cancel | **Live** |
 | Service management: requests, work orders, technicians, calendar, recurring schedules, exceptions, transport capture | **Live** |
-| Contractor companies, customer accounts | **Live** (read, paged) |
+| Contractor management: companies and contracts, workers, work orders (approve/reject/hold/complete with segregation of duties), worker assignments with headcount caps, permits to work, gate check-in/out with server-side eligibility checks | **Live** |
+| Customer accounts and representatives (single primary contact, suspend/reactivate with reason) | **Live** |
+| My approvals inbox across visitor, contractor and service decisions (your own requests excluded) | **Live** |
+| Gate desk, gate activity log (append-only, refusals included), muster & occupancy list with CSV export and print | **Live** |
+| GHG activity ledger: activities captured by the workflows, totals by source and category, superseded entries never counted twice | **Live** (read) |
 | Audit log with names, filters and search | **Live** |
-| All other module screens (analytics, ESG, materials, workflows, …) | **Preview**: sample data, listed in a separate "Preview" menu group and labelled on screen |
+| All other module screens (analytics, materials, vehicles, documents, workflows, …) | **Preview**: sample data, listed in a separate "Preview" menu group and labelled on screen |
 
 **Role-based menus.** A signed-in user's menu is built from the permissions the server grants across *all* of
 their roles (19 roles; every tenant gets the full catalog, see `packages/database/migrations/009_role_catalog.sql`).
@@ -250,7 +254,7 @@ npm run dev                             # optional: Vite UI on :3000 in demo mod
 | `npm run db:bootstrap-user` | Set a user's password (policy-checked) and optionally grant a role |
 | `npm run api:dev` / `npm run api:start` | Run the API (+ web console) |
 | `npm run build` | Typecheck and build the web console |
-| `npm test` | 305 unit / domain tests |
+| `npm test` | 336 unit / domain / render tests |
 | `npm run test:integration` | API + PostgreSQL end-to-end tests (needs `INTEGRATION_DATABASE_URL` of a role that can create databases) |
 
 Migrations are recorded in `schema_migrations` with a SHA-256 checksum; editing an applied migration is refused —
@@ -284,15 +288,17 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
 
 ## 📊 Verification & Test Metrics
 
-- **Unit / domain tests**: 329 passed (`npm test`), including the RFC 6238 reference values for two-step codes
-- **Integration tests**: 34 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
+- **Unit / domain tests**: 336 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
+  permission-gated rendering of every live console screen
+- **Integration tests**: 42 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
   role refusal, login lockout, visitor lifecycle with segregation of duties (including secondary HOST roles),
   cross-tenant isolation, refresh-token rotation, parallel-tab refresh and reuse detection, input validation and
   security headers, 5 access-administration scenarios (temporary passwords, forced change, escalation guards, site
   scope, lockout recovery, tenant isolation, permission-shaped dashboard and audit log), 8 two-step verification
   scenarios (setup, code and recovery-code sign-in, replay and forgery refusal, lockout, unreadable secrets, administrator reset,
-  organization policy, signed-in devices), plus 12 Service scenarios
-  (`npm run test:integration`).
+  organization policy, signed-in devices), 12 Service scenarios, plus 8 contractor / customer / operations scenarios
+  (work-order lifecycle with segregation of duties, headcount and permit enforcement at the gate, worker suspension,
+  single primary representative, ESG scoping, tenant isolation of every new endpoint) (`npm run test:integration`).
   Details: [`docs/service/test-results.md`](docs/service/test-results.md) and [`docs/LAUNCH_READINESS.md`](docs/LAUNCH_READINESS.md)
 - **TypeScript Typecheck**: 0 errors (`tsc --noEmit`)
 - **Dependencies**: `npm audit` — 0 known vulnerabilities

@@ -100,6 +100,19 @@ const STATUS_TONE: Record<string, keyof typeof colors.status> = {
   VERIFIED: 'approved',
   NOT_VERIFIED: 'rejected',
   UNAVAILABLE: 'draft',
+  // Contractors, customers, gate and ESG
+  CHECKED_IN: 'active',
+  CHECKED_OUT: 'neutral',
+  RESTRICTED: 'blocked',
+  TERMINATED: 'inactive',
+  ARCHIVED: 'inactive',
+  REVOKED: 'rejected',
+  EXPIRED: 'overdue',
+  OVERDUE: 'overdue',
+  GRANTED: 'approved',
+  DENIED: 'rejected',
+  CALCULATED: 'approved',
+  UNVERIFIED: 'draft',
   // Priority / severity
   LOW: 'neutral',
   STANDARD: 'info',
@@ -159,6 +172,7 @@ export const ErrorNote: React.FC<{ error: string | null }> = ({ error }) =>
 
 export function describeError(err: unknown): string {
   if (err instanceof ApiError) {
+    if (err.reasons?.length) return `${err.message} ${err.reasons.join(' ')}`;
     const detail = err.details?.map(d => `${d.path}: ${d.message}`).join('; ');
     return detail ? `${err.message} (${detail})` : err.message;
   }
@@ -656,87 +670,3 @@ const RegisterVisitorForm: React.FC<{ user: SessionUser; onClose: () => void; on
     </form>
   );
 };
-
-// ---------------------------------------------------------------------------
-// Generic read-only live tables
-// ---------------------------------------------------------------------------
-
-const TABLE_PAGE_SIZE = 50;
-
-export interface LiveColumn {
-  key: string;
-  label: string;
-  render?: (value: unknown, row: Record<string, unknown>) => React.ReactNode;
-}
-
-export const LiveTableView: React.FC<{ title: string; subtitle: string; path: string; columns: LiveColumn[] }> = ({
-  title,
-  subtitle,
-  path,
-  columns,
-}) => {
-  const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [path]);
-  const pagedPath = `${path}${path.includes('?') ? '&' : '?'}limit=${TABLE_PAGE_SIZE}&offset=${(page - 1) * TABLE_PAGE_SIZE}`;
-  const { data, error, loading, reload } = useApi<{ items: Array<Record<string, unknown>>; total?: number }>(pagedPath);
-  return (
-    <div>
-      <PageHeader
-        title={data?.total !== undefined ? `${title} (${data.total})` : title}
-        subtitle={subtitle}
-        actions={
-          <button type="button" style={buttonStyle()} onClick={() => void reload()}>
-            <RefreshCw size={14} /> Refresh
-          </button>
-        }
-      />
-      <ErrorNote error={error} />
-      <div style={{ ...card, overflowX: 'auto', marginTop: '12px' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '720px' }}>
-          <thead>
-            <tr>
-              {columns.map(c => (
-                <th key={c.key} style={th}>
-                  {c.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {loading && !data && (
-              <tr>
-                <td style={{ ...td, textAlign: 'center', color: colors.slate[500] }} colSpan={columns.length}>
-                  Loading…
-                </td>
-              </tr>
-            )}
-            {data && data.items.length === 0 && (
-              <tr>
-                <td style={{ ...td, textAlign: 'center', color: colors.slate[500], padding: '28px' }} colSpan={columns.length}>
-                  No records yet.
-                </td>
-              </tr>
-            )}
-            {data?.items.map((row, i) => (
-              <tr key={String(row['id'] ?? i)}>
-                {columns.map(c => (
-                  <td key={c.key} style={td}>
-                    {c.render ? c.render(row[c.key], row) : String(row[c.key] ?? '—')}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {data?.total !== undefined && data.total > TABLE_PAGE_SIZE && (
-          <div style={{ borderTop: `1px solid ${colors.slate[100]}`, padding: '8px 12px' }}>
-            <Pagination currentPage={page} totalRecords={data.total} pageSize={TABLE_PAGE_SIZE} onPageChange={setPage} />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-export const renderDate = (value: unknown) => fmt(value as string | null);
-export const renderStatus = (value: unknown) => <StatusPill status={value as string} />;

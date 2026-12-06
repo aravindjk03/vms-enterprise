@@ -74,22 +74,13 @@ import {
   DEMO_ESG_RECORDS,
   DEMO_TIMELINE_EVENTS
 } from './mockData.js';
-import { ExecutiveDashboardView } from './views/ExecutiveDashboardView.js';
-import { OperationsDashboardView } from './views/OperationsDashboardView.js';
-import { SecurityDashboardView } from './views/SecurityDashboardView.js';
-import { GateModeView } from './views/GateModeView.js';
-import { KioskWelcomeView } from './views/KioskWelcomeView.js';
 import { TransactionFormView } from './views/TransactionFormView.js';
 import { GenericDomainListView } from './views/GenericDomainListView.js';
 import { EmergencyModalView } from './views/EmergencyModalView.js';
-import { MasterDataView } from './views/MasterDataView.js';
-import { WorkflowBuilderView } from './views/WorkflowBuilderView.js';
-import { TaskCenterView } from './views/TaskCenterView.js';
-import { RulesEngineView } from './views/RulesEngineView.js';
-import { VisitorManagementView, type VisitorSubView } from './views/visitor/VisitorManagementView.js';
-import { CustomerManagementView, type CustomerSubView } from './views/customer/CustomerManagementView.js';
-import { ContractorManagementView, type ContractorSubView } from './views/contractor/ContractorManagementView.js';
-import { LiveTableView, LiveVisitorsView, renderDate, renderStatus } from './views/live/LiveViews.js';
+import type { VisitorSubView } from './views/visitor/VisitorManagementView.js';
+import type { CustomerSubView } from './views/customer/CustomerManagementView.js';
+import type { ContractorSubView } from './views/contractor/ContractorManagementView.js';
+import { LiveVisitorsView } from './views/live/LiveViews.js';
 import { LiveDashboard } from './views/live/Dashboard.js';
 import { UsersView } from './views/live/admin/UsersView.js';
 import { RolesView } from './views/live/admin/RolesView.js';
@@ -97,8 +88,33 @@ import { SecurityView } from './views/live/admin/SecurityView.js';
 import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
 import { apiRequest, type SessionUser } from './api/client.js';
+import { CONTRACTOR_LIVE_ROUTES, CUSTOMER_LIVE_ROUTES } from './views/live/routes.js';
 import { AppShell, menuIcons, type ShellMenuAction, type ShellNavGroup, type ShellNavItem } from './shell/AppShell.js';
 import { SiteSwitcher } from './shell/SiteSwitcher.js';
+
+/** Screens loaded on first use, so the sign-in page and the everyday console stay small. */
+function lazyNamed<M extends Record<K, React.ComponentType<any>>, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return React.lazy(async () => ({ default: (await load())[name] }));
+}
+const ExecutiveDashboardView = lazyNamed(() => import('./views/ExecutiveDashboardView.js'), 'ExecutiveDashboardView');
+const OperationsDashboardView = lazyNamed(() => import('./views/OperationsDashboardView.js'), 'OperationsDashboardView');
+const SecurityDashboardView = lazyNamed(() => import('./views/SecurityDashboardView.js'), 'SecurityDashboardView');
+const GateModeView = lazyNamed(() => import('./views/GateModeView.js'), 'GateModeView');
+const KioskWelcomeView = lazyNamed(() => import('./views/KioskWelcomeView.js'), 'KioskWelcomeView');
+const MasterDataView = lazyNamed(() => import('./views/MasterDataView.js'), 'MasterDataView');
+const WorkflowBuilderView = lazyNamed(() => import('./views/WorkflowBuilderView.js'), 'WorkflowBuilderView');
+const TaskCenterView = lazyNamed(() => import('./views/TaskCenterView.js'), 'TaskCenterView');
+const RulesEngineView = lazyNamed(() => import('./views/RulesEngineView.js'), 'RulesEngineView');
+const VisitorManagementView = lazyNamed(() => import('./views/visitor/VisitorManagementView.js'), 'VisitorManagementView');
+const CustomerManagementView = lazyNamed(() => import('./views/customer/CustomerManagementView.js'), 'CustomerManagementView');
+const ContractorManagementView = lazyNamed(() => import('./views/contractor/ContractorManagementView.js'), 'ContractorManagementView');
+const ContractorModule = lazyNamed(() => import('./views/live/contractor/ContractorModule.js'), 'ContractorModule');
+const CustomerModule = lazyNamed(() => import('./views/live/customer/CustomerModule.js'), 'CustomerModule');
+const EsgLedgerView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'EsgLedgerView');
+const GateActivityView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'GateActivityView');
+const GateDeskView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'GateDeskView');
+const MusterView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'MusterView');
+const TaskInboxView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'TaskInboxView');
 
 export interface AppProps {
   initialRoute?: string;
@@ -134,8 +150,24 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
     { route: '/visitors/completed', label: 'Completed Visits', anyOf: ['VISITOR_READ'] },
     { route: '/visitors/cancelled', label: 'Cancelled Visits', anyOf: ['VISITOR_READ'] },
   ],
-  customers: [{ route: '/customers/accounts', label: 'Customer Accounts', anyOf: ['CUSTOMER_READ'] }],
-  contractors: [{ route: '/contractors/companies', label: 'Contractor Companies', anyOf: ['CONTRACTOR_READ'] }],
+  tasks: [{ route: '/tasks', label: 'My Approvals', anyOf: ['VISITOR_APPROVE', 'CONTRACTOR_APPROVE', 'SERVICE_APPROVE', 'SERVICE_ACCEPT'] }],
+  customers: [
+    { route: '/customers/accounts', label: 'Customer Accounts', anyOf: ['CUSTOMER_READ'] },
+    { route: '/customers/representatives', label: 'Representatives', anyOf: ['CUSTOMER_READ'] },
+  ],
+  contractors: [
+    { route: '/contractors/companies', label: 'Companies & Contracts', anyOf: ['CONTRACTOR_READ'] },
+    { route: '/contractors/workers', label: 'Worker Directory', anyOf: ['CONTRACTOR_READ'] },
+    { route: '/contractors/work-orders', label: 'Work Orders', anyOf: ['CONTRACTOR_READ'] },
+    { route: '/contractors/attendance', label: 'Gate Check-in & Attendance', anyOf: ['CONTRACTOR_READ', 'CONTRACTOR_GATE_CHECKIN'] },
+    { route: '/contractors/inside', label: 'Currently On Site', anyOf: ['CONTRACTOR_READ', 'CONTRACTOR_GATE_CHECKIN'] },
+  ],
+  gate: [
+    { route: '/gate', label: 'Gate Desk', anyOf: ['GATE_VIEW'] },
+    { route: '/gate/activity', label: 'Gate Activity Log', anyOf: ['GATE_VIEW'] },
+  ],
+  emergency: [{ route: '/emergency', label: 'Muster & Occupancy', anyOf: ['GATE_VIEW', 'emergency.read'] }],
+  esg: [{ route: '/esg', label: 'GHG Activity Ledger', anyOf: ['ESG_ACTIVITY_READ'] }],
   admin: [
     { route: '/admin/users', label: 'Users', anyOf: ['USER_MANAGE'] },
     { route: '/admin/roles', label: 'Roles & permissions', anyOf: ['USER_MANAGE'] },
@@ -689,41 +721,17 @@ export const App: React.FC<AppProps> = ({
         />
       );
     }
-    if (activeRoute === '/contractors/companies') {
-      return (
-        <LiveTableView
-          title="Contractor companies"
-          subtitle="Registered vendor companies and their work-order volume."
-          path="/api/v1/contractors/companies"
-          columns={[
-            { key: 'vendorCode', label: 'Vendor code' },
-            { key: 'name', label: 'Company' },
-            { key: 'classification', label: 'Classification' },
-            { key: 'safetyRating', label: 'Safety rating' },
-            { key: 'insuranceExpiry', label: 'Insurance expiry', render: renderDate },
-            { key: 'workOrders', label: 'Work orders' },
-            { key: 'status', label: 'Status', render: renderStatus },
-          ]}
-        />
-      );
-    }
-    if (activeRoute === '/customers/accounts') {
-      return (
-        <LiveTableView
-          title="Customer accounts"
-          subtitle="Customer organizations with visit and NDA defaults."
-          path="/api/v1/customers/accounts"
-          columns={[
-            { key: 'accountCode', label: 'Account code' },
-            { key: 'name', label: 'Customer' },
-            { key: 'tier', label: 'Tier' },
-            { key: 'classification', label: 'Classification' },
-            { key: 'ndaRequired', label: 'NDA required', render: v => (v ? 'Yes' : 'No') },
-            { key: 'status', label: 'Status', render: renderStatus },
-          ]}
-        />
-      );
-    }
+    // Live screens of the remaining domains render only for a user whose permissions put them in the menu.
+    const liveGrant = (route: string) =>
+      Object.values(LIVE_NAV).some(items => items.some(i => i.route === route && (i.anyOf.length === 0 || i.anyOf.some(p => user.permissions.includes(p)))));
+    if (CONTRACTOR_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute)) return <ContractorModule route={activeRoute} user={user} />;
+    if (CUSTOMER_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute)) return <CustomerModule route={activeRoute} user={user} />;
+    const canOpen = (route: string) => allowedRoutes.has(route);
+    if (activeRoute === '/tasks' && liveGrant('/tasks')) return <TaskInboxView navigate={goTo} canOpen={canOpen} />;
+    if (activeRoute === '/gate' && liveGrant('/gate')) return <GateDeskView user={user} navigate={goTo} canOpen={canOpen} />;
+    if (activeRoute === '/gate/activity' && liveGrant('/gate/activity')) return <GateActivityView />;
+    if (activeRoute === '/emergency' && liveGrant('/emergency')) return <MusterView />;
+    if (activeRoute === '/esg' && liveGrant('/esg')) return <EsgLedgerView />;
     if (activeRoute === '/admin/audit') return <AuditLogView />;
     return null;
   };
@@ -1393,7 +1401,7 @@ export const App: React.FC<AppProps> = ({
         {!session && (
           <SampleDataNotice text="Demo environment: every screen shows sample data. Sign in to your organization's server to work with real records." />
         )}
-        {renderMainContent()}
+        <React.Suspense fallback={<div style={{ padding: '24px', color: colors.slate[500] }}>Loading…</div>}>{renderMainContent()}</React.Suspense>
       </AppShell>
 
       <ToastHost />

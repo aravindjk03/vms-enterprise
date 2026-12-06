@@ -106,6 +106,18 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
     })
   );
 
+  app.get('/api/v1/zones', async request =>
+    ctx.asUser(request, async (tx, user) => {
+      const { siteId } = z.object({ siteId: Uuid }).parse(request.query);
+      requireSite(user, siteId);
+      const { rows } = await tx.query(
+        `SELECT zone_id AS "zoneId", code, name, security_level AS "securityLevel" FROM zones WHERE site_id = $1 ORDER BY name`,
+        [siteId]
+      );
+      return { items: rows };
+    })
+  );
+
   app.get('/api/v1/hosts', async request =>
     ctx.asUser(request, async (tx, user) => {
       authorize(user, 'VISITOR_WRITE');
