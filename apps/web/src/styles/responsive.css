@@ -132,3 +132,11 @@ textarea:focus-visible,
     page-break-inside: avoid;
   }
 }
+
+/* Visitor register: cards on phones, table elsewhere. */
+.vms-visit-cards { display: none; }
+@media (max-width: 640px) {
+  .vms-visit-cards { display: block; }
+  .vms-visit-table > :first-child { display: none; }
+  .vms-visit-table { border: none !important; background: transparent !important; box-shadow: none !important; margin-top: 0 !important; }
+}

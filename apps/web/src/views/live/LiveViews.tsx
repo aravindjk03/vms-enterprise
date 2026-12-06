@@ -402,6 +402,44 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
   };
   const view = STATUS_VIEW[status] ?? STATUS_VIEW[''];
 
+  const actionsFor = (v: VisitorItem) => {
+    const decide = v.status === 'PENDING' ? decision(v) : 'no';
+    return (
+      <div style={{ display: 'inline-flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '6px', alignItems: 'center', opacity: busyId === v.id ? 0.5 : 1 }}>
+        {decide === 'own' && (
+          <span title="You registered this visit, so another approver decides it." style={{ fontSize: '12px', color: colors.slate[500], whiteSpace: 'normal', maxWidth: '150px', textAlign: 'right' }}>
+            Awaiting another approver
+          </span>
+        )}
+        {decide === 'yes' && (
+          <>
+            <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'approve')}>
+              Approve
+            </button>
+            <button type="button" style={buttonStyle('danger')} disabled={busyId === v.id} onClick={() => setConfirming({ visit: v, action: 'reject' })}>
+              Reject
+            </button>
+          </>
+        )}
+        {v.status === 'APPROVED' && canGate && (
+          <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-in')}>
+            Check in
+          </button>
+        )}
+        {v.status === 'ON_PREMISES' && canGate && (
+          <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-out')}>
+            Check out
+          </button>
+        )}
+        {(v.status === 'PENDING' || v.status === 'APPROVED') && can('VISITOR_WRITE') && (
+          <button type="button" style={buttonStyle()} disabled={busyId === v.id} onClick={() => setConfirming({ visit: v, action: 'cancel' })}>
+            Cancel
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div>
       <PageHeader
@@ -494,7 +532,31 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
         />
       )}
 
-      <div style={{ ...card, overflow: 'hidden', marginTop: '12px' }}>
+      <div className="vms-visit-cards" style={{ marginTop: '12px' }}>
+        {loading && !data && <div style={{ ...card, padding: '16px', color: colors.slate[500] }}>Loading…</div>}
+        {data && data.items.length === 0 && <div style={{ ...card, padding: '16px', color: colors.slate[500] }}>No visitors match this view.</div>}
+        {data?.items.map(v => (
+          <div key={v.id} style={{ ...card, padding: '12px 14px', marginBottom: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'flex-start' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: colors.slate[900] }}>{v.visitorName}</div>
+                <div style={{ fontSize: '12px', color: colors.slate[500] }}>
+                  {v.companyName && <>{v.companyName} · </>}
+                  <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '11px' }}>{v.referenceNumber}</span>
+                </div>
+              </div>
+              <StatusPill status={v.status} />
+            </div>
+            <div style={{ fontSize: '13px', color: colors.slate[700], marginTop: '8px' }}>
+              {fmt(v.scheduledStart)} · {v.hostName ?? 'No host'}
+              <div style={{ fontSize: '12px', color: colors.slate[500] }}>{v.siteName}</div>
+            </div>
+            <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>{actionsFor(v)}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="vms-visit-table" style={{ ...card, overflow: 'hidden', marginTop: '12px' }}>
         <HorizontalScroll>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '760px' }}>
           <thead>
@@ -522,7 +584,6 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
               </tr>
             )}
             {data?.items.map(v => {
-              const decide = v.status === 'PENDING' ? decision(v) : 'no';
               return (
                 <tr key={v.id}>
                   <td style={{ ...td, minWidth: '190px' }}>
@@ -548,40 +609,7 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
                   <td style={td}>
                     <StatusPill status={v.status} />
                   </td>
-                  <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center', opacity: busyId === v.id ? 0.5 : 1 }}>
-                      {decide === 'own' && (
-                        <span title="You registered this visit, so another approver decides it." style={{ fontSize: '12px', color: colors.slate[500], whiteSpace: 'normal', maxWidth: '150px', textAlign: 'right' }}>
-                          Awaiting another approver
-                        </span>
-                      )}
-                      {decide === 'yes' && (
-                        <>
-                          <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'approve')}>
-                            Approve
-                          </button>
-                          <button type="button" style={buttonStyle('danger')} disabled={busyId === v.id} onClick={() => setConfirming({ visit: v, action: 'reject' })}>
-                            Reject
-                          </button>
-                        </>
-                      )}
-                      {v.status === 'APPROVED' && canGate && (
-                        <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-in')}>
-                          Check in
-                        </button>
-                      )}
-                      {v.status === 'ON_PREMISES' && canGate && (
-                        <button type="button" style={buttonStyle('primary')} disabled={busyId === v.id} onClick={() => void act(v, 'check-out')}>
-                          Check out
-                        </button>
-                      )}
-                      {(v.status === 'PENDING' || v.status === 'APPROVED') && can('VISITOR_WRITE') && (
-                        <button type="button" style={buttonStyle()} disabled={busyId === v.id} onClick={() => setConfirming({ visit: v, action: 'cancel' })}>
-                          Cancel
-                        </button>
-                      )}
-                    </div>
-                  </td>
+                  <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>{actionsFor(v)}</td>
                 </tr>
               );
             })}

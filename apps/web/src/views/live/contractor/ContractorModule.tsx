@@ -460,11 +460,24 @@ const WorkOrdersView: React.FC<{ user: SessionUser } & RecordRouting> = ({ user,
   if (selected) return <WorkOrderDetail id={selected} user={user} onBack={() => { setSelected(null); void list.reload(); }} />;
   const columns: ColumnDef<WorkOrderRow>[] = [
     { key: 'title', header: 'Work order', wrap: true, minWidth: '220px', render: r => titleWithRef(r.title, r.referenceNumber) },
-    { key: 'companyName', header: 'Contractor', wrap: true },
-    { key: 'siteName', header: 'Site', wrap: true, minWidth: '200px' },
+    {
+      key: 'companyName', header: 'Contractor and site', wrap: true, minWidth: '200px',
+      render: r => (
+        <div>
+          <div>{r.companyName}</div>
+          <Muted>{r.siteName}</Muted>
+        </div>
+      ),
+    },
     { key: 'period', header: 'Period', render: r => <span style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</span> },
-    { key: 'workers', header: 'Assigned / allowed', align: 'right', render: r => `${r.assignedWorkers} / ${r.authorizedWorkers}` },
-    { key: 'onSite', header: 'On site', align: 'right' },
+    {
+      key: 'workers', header: 'Workers', render: r => (
+        <div style={{ whiteSpace: 'nowrap' }}>
+          <div>{r.assignedWorkers} of {r.authorizedWorkers} assigned</div>
+          <Muted>{r.onSite > 0 ? `${r.onSite} on site now` : 'None on site'}</Muted>
+        </div>
+      ),
+    },
     { key: 'permitRequired', header: 'Permit', render: r => (r.permitRequired ? 'Required' : <Muted>Not required</Muted>) },
     { key: 'status', header: 'Status', render: r => pill(r.status) },
   ];

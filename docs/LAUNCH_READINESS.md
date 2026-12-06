@@ -128,6 +128,7 @@ refused after the visit window or more than 12 hours early; a flaky approval-eng
 | Screen sweep | live: 281 screen visits per width for admin, service manager, EHS lead, guard and host at 390 and 1440 px; no horizontal overflow, no menu item blocked, no console or page errors. Demo: 7 demo accounts signed in, menus checked against their roles |
 | Browser workflows | Two-step: set up from the account menu with the QR code → 10 recovery codes → require it for administrators → sign in with password + code (wrong code refused) → sign in with a recovery code → a site administrator without it is sent to the setup page and reaches the console only after setting it up. Access: create user → one-time password → edit roles → reset (old password refused) → forced change at first sign-in → role-limited menu → suspend (sign-in refused) → own account read-only. Service (5 roles, 19 steps) and Visitor workflows from the first pass |
 | Sessions | reload keeps the session; sign-out survives reload and clears all cookies |
+| Phones and work orders | On a phone the visitor register hid status and actions off-screen; at 1440 px the work-order Status column was cut off | Visitor register shows one card per visit below 640 px; work orders merge contractor and site, and assigned and on-site counts, so every column fits |
 
 Integration scenarios: migrations are recorded and re-runs are no-ops; drift detection; refusal to run as a role that
 bypasses RLS; RLS in the database; generic login errors and lockout; visitor lifecycle with segregation of duties
