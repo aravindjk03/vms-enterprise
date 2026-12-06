@@ -186,3 +186,19 @@ export async function assertDocument(tx: Tx, documentId: string | null | undefin
   const { rowCount } = await tx.query('SELECT 1 FROM documents WHERE id = $1', [documentId]);
   if (!rowCount) throw new HttpError(400, 'VALIDATION_ERROR', 'Evidence document not found.');
 }
+
+/**
+ * Paged list response. The window count comes with the rows; a page past the end has no rows, so the
+ * total is then counted separately (the client needs it to step back).
+ */
+export async function withTotal(
+  rows: Array<Record<string, unknown>>,
+  q: { limit: number; offset: number },
+  countAll: () => Promise<{ rows: Array<{ n: number }> }>
+) {
+  const total = rows.length ? Number(rows[0]['total']) : q.offset > 0 ? (await countAll()).rows[0].n : 0;
+  return { items: rows.map(({ total: _t, ...r }) => r), total, limit: q.limit, offset: q.offset };
+}
+
+/** A reason for a status change: required, trimmed, bounded. */
+export const Reason = z.string().trim().min(3, 'Give a reason (at least 3 characters).').max(1000);

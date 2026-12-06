@@ -7,6 +7,7 @@ import { writeAudit } from '../audit.js';
 import { authorize, can, canAccessSite, permissionOnlyFrom, type AuthenticatedUser } from '../context.js';
 import { isUuid, type Tx } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
+import { withTotal } from './service/common.js';
 
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be a UUID');
 const Paging = z.object({
@@ -57,31 +58,23 @@ interface VisitorRow {
   status: string;
   stage: string;
   created_by: string;
+  scheduled_start: Date;
+  scheduled_end: Date;
 }
+
+/** A visitor may arrive up to this long before the booked start; after the booked end the visit has expired. */
+const EARLY_ARRIVAL_MS = 12 * 3600_000;
 
 async function lockVisitor(tx: Tx, user: AuthenticatedUser, id: string): Promise<VisitorRow> {
   if (!isUuid(id)) throw notFound('Visitor');
   const { rows } = await tx.query<VisitorRow>(
-    'SELECT transaction_id, reference_number, site_id, host_user_id, status, stage, created_by FROM visitor_transactions WHERE transaction_id = $1 FOR UPDATE',
+    'SELECT transaction_id, reference_number, site_id, host_user_id, status, stage, created_by, scheduled_start, scheduled_end FROM visitor_transactions WHERE transaction_id = $1 FOR UPDATE',
     [id]
   );
   const visit = rows[0];
   // Visible to staff assigned to the site, and to the employee hosting the visit.
   if (!visit || !(canAccessSite(user, visit.site_id) || visit.host_user_id === user.userId)) throw notFound('Visitor');
   return visit;
-}
-
-/**
- * Paged list response. The window count comes with the rows; a page past the end has no rows, so the
- * total is then counted separately (the client needs it to step back).
- */
-async function withTotal(
-  rows: Array<Record<string, unknown>>,
-  q: { limit: number; offset: number },
-  countAll: () => Promise<{ rows: Array<{ n: number }> }>
-) {
-  const total = rows.length ? Number(rows[0]['total']) : q.offset > 0 ? (await countAll()).rows[0].n : 0;
-  return { items: rows.map(({ total: _t, ...r }) => r), total, limit: q.limit, offset: q.offset };
 }
 
 export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
@@ -143,7 +136,7 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
            (SELECT count(*) FROM visitor_transactions WHERE scheduled_start::date = current_date AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "visitorsToday",
            (SELECT count(*) FROM visitor_transactions WHERE status = 'PENDING' AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "visitorApprovalsPending",
            (SELECT count(*) FROM contractor_companies WHERE status = 'ACTIVE')::int AS "contractorCompanies",
-           (SELECT count(*) FROM contractor_work_orders WHERE status NOT IN ('CLOSED','CANCELLED','COMPLETED') AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "openWorkOrders",
+           (SELECT count(*) FROM contractor_work_orders WHERE status NOT IN ('CLOSED','CANCELLED','COMPLETED','REJECTED') AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "openWorkOrders",
            (SELECT count(*) FROM service_work_orders WHERE status NOT IN ('CLOSED','CANCELLED','REJECTED','COMPLETED') AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "openServiceWorkOrders",
            (SELECT count(*) FROM customer_accounts WHERE status = 'ACTIVE')::int AS "customerAccounts",
            (SELECT count(*) FROM customer_visit_transactions WHERE scheduled_start >= now() AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "upcomingCustomerVisits",
@@ -203,8 +196,15 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
           LIMIT $5 OFFSET $6`,
         [q.status ?? null, q.siteId ?? null, siteScope(user), q.search?.replace(/[%_\\]/g, m => `\\${m}`) ?? null, q.limit, q.offset, user.userId]
       );
-      const total = rows[0]?.total ?? 0;
-      return { items: rows.map(({ total: _t, ...r }) => r), total, limit: q.limit, offset: q.offset };
+      return withTotal(rows, q, () =>
+        tx.query(
+          `SELECT count(*)::int AS n FROM visitor_transactions v JOIN persons p ON p.person_id = v.person_id
+            WHERE ($1::text IS NULL OR v.status = $1) AND ($2::uuid IS NULL OR v.site_id = $2)
+              AND ($3::uuid[] IS NULL OR v.site_id = ANY($3) OR v.host_user_id = $5)
+              AND ($4::text IS NULL OR p.display_name ILIKE '%' || $4 || '%' OR v.reference_number ILIKE '%' || $4 || '%')`,
+          [q.status ?? null, q.siteId ?? null, siteScope(user), q.search?.replace(/[%_\\]/g, m => `\\${m}`) ?? null, user.userId]
+        )
+      );
     })
   );
 
@@ -218,6 +218,17 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
       if (host.rowCount === 0) throw new HttpError(400, 'VALIDATION_ERROR', 'Host user not found.');
       const site = await tx.query('SELECT 1 FROM sites WHERE site_id = $1', [body.siteId]);
       if (site.rowCount === 0) throw new HttpError(400, 'VALIDATION_ERROR', 'Site not found.');
+      if (body.visitorTypeId) {
+        const t = await tx.query('SELECT 1 FROM visitor_types WHERE type_id = $1 AND is_active', [body.visitorTypeId]);
+        if (t.rowCount === 0) throw new HttpError(400, 'VALIDATION_ERROR', 'Visitor type not found.');
+      }
+      if (body.purposeId) {
+        const t = await tx.query('SELECT 1 FROM visitor_purposes WHERE purpose_id = $1 AND is_active', [body.purposeId]);
+        if (t.rowCount === 0) throw new HttpError(400, 'VALIDATION_ERROR', 'Visit purpose not found.');
+      }
+      if (body.scheduledEnd.getTime() < Date.now()) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'The visit window has already ended.');
+      }
 
       const person = await tx.query<{ person_id: string }>(
         `INSERT INTO persons (tenant_id, first_name, last_name, display_name, created_by, updated_by)
@@ -288,6 +299,16 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
       }
       if (!opts.from.includes(visit.status)) {
         throw new HttpError(409, 'INVALID_STATE', `Visit is ${visit.status}; it cannot be ${opts.verb}.`);
+      }
+
+      if (opts.gate === 'ENTRY') {
+        const now = Date.now();
+        if (now > visit.scheduled_end.getTime()) {
+          throw new HttpError(409, 'VISIT_EXPIRED', 'The approved visit window has ended; register a new visit.');
+        }
+        if (now < visit.scheduled_start.getTime() - EARLY_ARRIVAL_MS) {
+          throw new HttpError(409, 'VISIT_NOT_YET_DUE', 'The visit is not due yet; check in on the day of the visit.');
+        }
       }
 
       let gateId: string | undefined;
@@ -382,41 +403,6 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
       action: 'VISITOR_CHECKED_OUT',
       verb: 'checked out',
       gate: 'EXIT',
-    })
-  );
-
-  // ---------------------------------------------------------------------------
-  // Contractors & customers (read models)
-  // ---------------------------------------------------------------------------
-  app.get('/api/v1/contractors/companies', async request =>
-    ctx.asUser(request, async (tx, user) => {
-      authorize(user, 'CONTRACTOR_READ');
-      const q = Paging.parse(request.query);
-      const { rows } = await tx.query(
-        `SELECT c.company_id AS "id", c.vendor_code AS "vendorCode", coalesce(c.trade_name, o.trade_name, o.legal_name) AS "name",
-                c.contractor_classification AS "classification", c.safety_rating AS "safetyRating", c.status,
-                c.insurance_expiry_date AS "insuranceExpiry",
-                (SELECT count(*) FROM contractor_work_orders w WHERE w.company_id = c.company_id)::int AS "workOrders",
-                count(*) OVER()::int AS "total"
-           FROM contractor_companies c JOIN external_organizations o ON o.org_id = c.external_org_id
-          ORDER BY 3 LIMIT $1 OFFSET $2`,
-        [q.limit, q.offset]
-      );
-      return withTotal(rows, q, () => tx.query('SELECT count(*)::int AS n FROM contractor_companies'));
-    })
-  );
-
-  app.get('/api/v1/customers/accounts', async request =>
-    ctx.asUser(request, async (tx, user) => {
-      authorize(user, 'CUSTOMER_READ');
-      const q = Paging.parse(request.query);
-      const { rows } = await tx.query(
-        `SELECT customer_account_id AS "id", account_code AS "accountCode", account_name AS "name", tier,
-                classification, status, default_nda_required AS "ndaRequired", count(*) OVER()::int AS "total"
-           FROM customer_accounts ORDER BY account_name LIMIT $1 OFFSET $2`,
-        [q.limit, q.offset]
-      );
-      return withTotal(rows, q, () => tx.query('SELECT count(*)::int AS n FROM customer_accounts'));
     })
   );
 

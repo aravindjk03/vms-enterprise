@@ -64,7 +64,7 @@ describe('Part 5: ApprovalEngine & Multi-Approver Matrix (Sections 15-20)', () =
   // Helper to setup a live workflow definition & instance
   async function setupWorkflow(policy: ApprovalPolicyType, rules: any[], quorumRequired?: number) {
     const def = await workflowEngine.createDefinition(
-      { domain: 'VISITOR', code: `WF_APPR_${policy}_${Date.now()}`, name: `Workflow ${policy}` },
+      { domain: 'VISITOR', code: `WF_APPR_${policy}_${randomUUID().slice(0, 8)}`, name: `Workflow ${policy}` },
       superAdmin
     );
 

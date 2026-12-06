@@ -14,6 +14,9 @@ import { verifyAccessToken, type AccessTokenClaims } from './security/tokens.js'
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDomainRoutes } from './routes/domain.js';
+import { registerContractorRoutes } from './routes/contractor.js';
+import { registerCustomerRoutes } from './routes/customer.js';
+import { registerOperationsRoutes } from './routes/operations.js';
 import { registerServiceRoutes } from './routes/service/index.js';
 import { DomainRuleError } from '@vms/service';
 
@@ -48,6 +51,21 @@ const WEB_CSP = [
   "base-uri 'self'",
   "form-action 'self'",
 ].join('; ');
+
+/** PostgreSQL error classes that mean "bad or conflicting input", mapped to client errors without leaking SQL detail. */
+const PG_ERRORS: Record<string, { status: number; code: string; message: string }> = {
+  '23505': { status: 409, code: 'DUPLICATE', message: 'A record with these details already exists.' },
+  '23503': { status: 400, code: 'VALIDATION_ERROR', message: 'A referenced record does not exist.' },
+  '23502': { status: 400, code: 'VALIDATION_ERROR', message: 'A required value is missing.' },
+  '23514': { status: 400, code: 'VALIDATION_ERROR', message: 'A value is outside the allowed range.' },
+  '22001': { status: 400, code: 'VALIDATION_ERROR', message: 'A value is too long.' },
+  '22003': { status: 400, code: 'VALIDATION_ERROR', message: 'A number is out of range.' },
+  '22007': { status: 400, code: 'VALIDATION_ERROR', message: 'A date or time is invalid.' },
+  '22008': { status: 400, code: 'VALIDATION_ERROR', message: 'A date or time is out of range.' },
+  '22P02': { status: 400, code: 'VALIDATION_ERROR', message: 'A value has the wrong format.' },
+  '40001': { status: 409, code: 'CONFLICT_RETRY', message: 'The record changed at the same time; try again.' },
+  '40P01': { status: 409, code: 'CONFLICT_RETRY', message: 'The record changed at the same time; try again.' },
+};
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { config, db } = deps;
@@ -89,7 +107,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       reply.header('Access-Control-Allow-Credentials', 'true');
       reply.header('Vary', 'Origin');
       if (request.method === 'OPTIONS') {
-        reply.header('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
+        reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
         reply.header('Access-Control-Allow-Headers', 'Authorization,Content-Type,X-Requested-With,Idempotency-Key');
         reply.header('Access-Control-Max-Age', '600');
         return reply.code(204).send();
@@ -127,6 +145,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           details: err.issues.map(i => ({ path: i.path.join('.'), message: i.message })),
         },
       });
+    }
+    // Constraint violations are the caller's input (duplicate code, unknown reference, bad value), never a 500.
+    const pgCode = (err as { code?: unknown }).code;
+    if (typeof pgCode === 'string' && /^[0-9A-Z]{5}$/.test(pgCode)) {
+      const mapped = PG_ERRORS[pgCode];
+      if (mapped) {
+        request.log.info({ pgCode, constraint: (err as { constraint?: string }).constraint }, 'database constraint rejected request');
+        return reply.code(mapped.status).send({ error: { code: mapped.code, message: mapped.message, requestId: request.id } });
+      }
     }
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
@@ -191,6 +218,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerAdminRoutes(app, ctx);
   await registerDomainRoutes(app, ctx);
   await registerServiceRoutes(app, ctx);
+  await registerContractorRoutes(app, ctx);
+  await registerCustomerRoutes(app, ctx);
+  await registerOperationsRoutes(app, ctx);
 
   app.all('/api/*', async (_request: FastifyRequest) => {
     throw new HttpError(404, 'NOT_FOUND', 'Endpoint not found.');
