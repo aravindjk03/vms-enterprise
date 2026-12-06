@@ -80,6 +80,12 @@ vms-enterprise/
 - Centralized design tokens (`@vms/ui/tokens`) for colors, spacing, borders, radius, shadows, and semantic statuses.
 - Responsive application shell with organization/site context switcher, notification center, and Command Palette (`Ctrl+K`).
 - Reusable `DataTable`, `FilterBar`, `Timeline`, and `ActivityFeed` components.
+- shadcn/ui structure (`components.json`, `@/` alias → `apps/web/src`, `cn()` in `apps/web/src/lib/utils.ts`,
+  components in `apps/web/src/components/ui`) on Tailwind v4, scoped to `.tw` containers so it never restyles the
+  token-based screens. Add more with `npx shadcn@latest add <component>`.
+- Top navigation bar built on the shadcn `NavigationMenu` (`apps/web/src/shell/TopNav.tsx`): one menu per module with
+  a short description and its screens, modules that don't fit move into "More", and preview modules are listed there
+  with a "sample" tag. Below 960px it becomes a drawer.
 
 ### Part 3: Relational Database & Domain Model
 - Production PostgreSQL normalized schema with 15 discrete entity groups.
@@ -184,7 +190,7 @@ Administrators manage access in the console under **Administration → Users** a
 |---|---|
 | Sign-in, two-step verification, sessions and devices, roles, site scoping, forced password change | **Live** (PostgreSQL) |
 | Users & access administration: users, roles, site access, passwords, lockouts, two-step resets, sign-in policy | **Live** |
-| Overview: figures the role may see, items needing attention, latest visits, recent activity | **Live** |
+| Overview: site activity dashboard (visits, check-ins, contractor entries and gate events against the previous period; visit funnel, show-up rate, visit types, busiest hours, live gate feed, per-site table, people on site), items needing attention, latest visits, recent activity | **Live** (`GET /api/v1/dashboard/analytics`) |
 | Visitor register: pre-register → approve/reject → gate check-in → check-out, cancel | **Live** |
 | Service management: requests, work orders, technicians, calendar, recurring schedules, exceptions, transport capture | **Live** |
 | Contractor management: companies and contracts, workers, work orders (approve/reject/hold/complete with segregation of duties), worker assignments with headcount caps, permits to work, gate check-in/out with server-side eligibility checks | **Live** |
@@ -290,7 +296,7 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
 
 - **Unit / domain tests**: 340 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
   permission-gated rendering of every live console screen
-- **Integration tests**: 42 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
+- **Integration tests**: 48 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
   role refusal, login lockout, visitor lifecycle with segregation of duties (including secondary HOST roles),
   cross-tenant isolation, refresh-token rotation, parallel-tab refresh and reuse detection, input validation and
   security headers, 5 access-administration scenarios (temporary passwords, forced change, escalation guards, site
@@ -298,7 +304,8 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
   scenarios (setup, code and recovery-code sign-in, replay and forgery refusal, lockout, unreadable secrets, administrator reset,
   organization policy, signed-in devices), 12 Service scenarios, plus 8 contractor / customer / operations scenarios
   (work-order lifecycle with segregation of duties, headcount and permit enforcement at the gate, worker suspension,
-  single primary representative, ESG scoping, tenant isolation of every new endpoint) (`npm run test:integration`).
+  single primary representative, ESG scoping, tenant isolation of every new endpoint) and 6 dashboard-analytics scenarios (shape, permission-gated sections, site
+  scope, input validation, tenant isolation) (`npm run test:integration`).
   Details: [`docs/service/test-results.md`](docs/service/test-results.md) and [`docs/LAUNCH_READINESS.md`](docs/LAUNCH_READINESS.md)
 - **TypeScript Typecheck**: 0 errors (`tsc --noEmit`)
 - **Dependencies**: `npm audit` — 0 known vulnerabilities

@@ -18,6 +18,7 @@ import { colors, radius } from '@vms/ui/tokens';
 import type { SessionUser } from '../../api/client.js';
 import { buttonStyle, card, ErrorNote, fmt, StatusPill, useApi } from './LiveViews.js';
 import { actionTone, describeAction, relativeTime, roleName } from './activity.js';
+import { canSeeSiteActivity, SiteActivity } from './SiteActivity.js';
 
 interface Summary {
   visitorsOnSite: number | null;
@@ -299,7 +300,14 @@ export const LiveDashboard: React.FC<{
 
       <ErrorNote error={summary.error} />
 
-      {visibleKpis.length > 0 && (
+      {canSeeSiteActivity(user) ? (
+        <SiteActivity
+          user={user}
+          navigate={navigate}
+          canOpen={canOpen}
+          rightNow={visibleKpis.filter(k => k.label !== 'Visitors on site').map(k => ({ label: k.label, value: k.value, route: k.route }))}
+        />
+      ) : visibleKpis.length > 0 && (
         <section
           aria-label="Key figures"
           style={{

@@ -14,6 +14,8 @@ export default defineConfig({
   base: process.env.VITE_BASE || '/',
   resolve: {
     alias: {
+      // shadcn-style imports (`@/components/ui/...`, `@/lib/utils`) resolve inside the web app.
+      '@': path.resolve(__dirname, 'apps/web/src'),
       '@vms/types': path.resolve(__dirname, 'packages/types/src/index.ts'),
       '@vms/validation': path.resolve(__dirname, 'packages/validation/src/index.ts'),
       '@vms/permissions': path.resolve(__dirname, 'packages/permissions/src/index.ts'),

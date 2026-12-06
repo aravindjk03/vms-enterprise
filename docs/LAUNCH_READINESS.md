@@ -116,13 +116,32 @@ refused after the visit window or more than 12 hours early; a flaky approval-eng
 * **Content**: no internal build-part references in the UI; the sample tenant is fictional (Northwind Tyres &
   Polymers) and sample contacts use the reserved `.example` mail domain.
 
+## Added: top navigation bar and site activity dashboard
+
+* **shadcn/ui structure.** `components.json`, the `@/` alias (Vite and `tsconfig.json`), `cn()` in
+  `apps/web/src/lib/utils.ts`, theme variables mapped to the existing blue/slate tokens in
+  `apps/web/src/styles/tailwind.css`. Dependencies: `radix-ui`, `class-variance-authority`, `clsx`, `tailwind-merge`,
+  `tw-animate-css` (`lucide-react` was already used).
+* **Navigation.** On screens wider than 960px the left rail is replaced by a two-row header: brand, breadcrumb, site
+  switcher, search and account menu, then one `NavigationMenu` per module. Menus that don't fit the width move into
+  "More" (measured, not guessed), as do preview modules. Below 960px the drawer is unchanged. The layout keeps one
+  element tree at both widths, so resizing across the breakpoint no longer remounts the page and re-requests its data.
+* **Site activity dashboard** (`apps/web/src/components/ui/operations-dashboard.tsx`, adapted from the supplied
+  creator dashboard; `apps/web/src/views/live/SiteActivity.tsx` feeds it). Figures come from
+  `GET /api/v1/dashboard/analytics?days=7|30|90|364&siteId&tz` (`apps/api/src/routes/analytics.ts`): daily series for the
+  current and previous period, visit funnel, show-up rate, visit types, a weekday × hour heatmap, people on site and a
+  per-site table. Sections the role can't read (visitors, contractors, gate) are omitted, every query runs under RLS and
+  the user's site scope, and a site outside that scope is refused (403). Days are counted in the browser's time zone.
+* The supplied `creator-dashboard.tsx` and `navigation-menu.tsx` are kept verbatim in `components/ui`; the demo files
+  were not added because they import `next/link` and this is a Vite app (hash routes are used instead).
+
 ## Verification (run on Node 22.22, PostgreSQL 16.15)
 
 | Check | Result |
 |---|---|
 | `npx tsc --noEmit` | 0 errors (also from a clean clone of the branch) |
 | `npm test` | 340 / 340 pass |
-| `npm run test:integration` | 42 / 42 pass (below) |
+| `npm run test:integration` | 48 / 48 pass (below) |
 | Migrations | fresh database: 12 applied, 19 roles per tenant; re-run: no-op |
 | `npm run build:web` | builds with no size warnings; main script 378 kB (92 kB gzip) + React 219 kB + vendor 53 kB, screens loaded on demand |
 | `npm audit` and `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |

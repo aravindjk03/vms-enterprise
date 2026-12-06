@@ -140,3 +140,8 @@ textarea:focus-visible,
   .vms-visit-table > :first-child { display: none; }
   .vms-visit-table { border: none !important; background: transparent !important; box-shadow: none !important; margin-top: 0 !important; }
 }
+
+/* Header account button: name and role only where there is room. */
+@media (max-width: 1279px) {
+  .vms-hide-below-xl { display: none !important; }
+}
