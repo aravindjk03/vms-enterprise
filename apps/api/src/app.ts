@@ -13,6 +13,7 @@ import { HttpError } from './errors.js';
 import { verifyAccessToken, type AccessTokenClaims } from './security/tokens.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
+import { registerGateRoutes } from './routes/gate.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDomainRoutes } from './routes/domain.js';
 import { registerContractorRoutes } from './routes/contractor.js';
@@ -223,6 +224,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerCustomerRoutes(app, ctx);
   await registerOperationsRoutes(app, ctx);
   await registerAnalyticsRoutes(app, ctx);
+  await registerGateRoutes(app, ctx);
 
   app.all('/api/*', async (_request: FastifyRequest) => {
     throw new HttpError(404, 'NOT_FOUND', 'Endpoint not found.');

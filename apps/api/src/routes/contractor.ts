@@ -13,7 +13,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { RouteContext } from '../app.js';
-import { authorize, type AuthenticatedUser } from '../context.js';
+import { authorize, maskContacts, type AuthenticatedUser } from '../context.js';
 import { isUuid, type Tx } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
 import {
@@ -156,7 +156,7 @@ const CheckInInput = z.object({
   badgeNumber: z.string().trim().min(2).max(64).optional(),
 }).refine(v => !!v.workerId !== !!v.badgeNumber, { message: 'Give either workerId or badgeNumber.', path: ['workerId'] });
 
-interface WorkOrderRow {
+export interface WorkOrderRow {
   work_order_id: string;
   reference_number: string;
   site_id: string;
@@ -185,7 +185,7 @@ async function lockWorkOrder(tx: Tx, user: AuthenticatedUser, id: string): Promi
 }
 
 /** The calendar date at the site, so a night shift in Detroit is not counted against tomorrow's work order. */
-async function siteToday(tx: Tx, siteId: string): Promise<string> {
+export async function siteToday(tx: Tx, siteId: string): Promise<string> {
   const { rows } = await tx.query<{ d: string }>(`SELECT (now() AT TIME ZONE coalesce(timezone, 'UTC'))::date::text AS d FROM sites WHERE site_id = $1`, [siteId]);
   if (!rows[0]) throw new HttpError(400, 'VALIDATION_ERROR', 'Site not found.');
   return rows[0].d;
@@ -197,6 +197,64 @@ async function onSiteCount(tx: Tx, workOrderId: string): Promise<number> {
     [workOrderId]
   );
   return rows[0].n;
+}
+
+export interface EntryWorker {
+  contractor_worker_id: string;
+  name: string;
+  company_id: string;
+  status: string;
+  medical_fitness_valid: boolean;
+  medical_fitness_expiry: string | null;
+}
+
+/**
+ * Why a worker may not enter for a work order today (empty when entry is allowed). The single source of the
+ * gate rules: the check-in itself and the gate lookup's preview both use it, so they can never disagree.
+ */
+export async function contractorEntryReasons(tx: Tx, wo: WorkOrderRow, worker: EntryWorker, today: string): Promise<string[]> {
+  const facts = await tx.query<{
+    company_status: string;
+    insurance_expiry: string | null;
+    contract_status: string;
+    contract_end: string;
+    contract_start: string;
+    assigned: boolean;
+    on_site_elsewhere: boolean;
+    permit_ok: boolean;
+  }>(
+    `SELECT c.status AS company_status, c.insurance_expiry_date AS insurance_expiry,
+            k.status AS contract_status, k.start_date AS contract_start, k.end_date AS contract_end,
+            EXISTS (SELECT 1 FROM contractor_assignments a WHERE a.work_order_id = $1 AND a.contractor_worker_id = $2
+                      AND a.status = 'ACTIVE' AND a.assigned_from <= $3::date AND a.assigned_to >= $3::date) AS assigned,
+            EXISTS (SELECT 1 FROM contractor_attendance t WHERE t.contractor_worker_id = $2 AND t.exit_time IS NULL) AS on_site_elsewhere,
+            EXISTS (SELECT 1 FROM contractor_permits t WHERE t.work_order_id = $1 AND t.status = 'ACTIVE'
+                      AND t.issued_date <= now() AND t.expiry_date > now()) AS permit_ok
+       FROM contractor_companies c, contractor_contracts k
+      WHERE c.company_id = $4 AND k.contract_id = $5`,
+    [wo.work_order_id, worker.contractor_worker_id, today, wo.company_id, wo.contract_id]
+  );
+  const f = facts.rows[0];
+
+  const reasons: string[] = [];
+  if (worker.company_id !== wo.company_id) reasons.push('The worker belongs to a different contractor company.');
+  if (f.company_status !== 'ACTIVE') reasons.push(`The contractor company is ${f.company_status.toLowerCase()}.`);
+  if (f.insurance_expiry && f.insurance_expiry < today) reasons.push(`The company's insurance expired on ${f.insurance_expiry}.`);
+  if (f.contract_status !== 'ACTIVE' || today < f.contract_start || today > f.contract_end) reasons.push('The contract is not in force today.');
+  if (wo.status === 'ON_HOLD') reasons.push('Work is on hold (stop-work order).');
+  else if (!['APPROVED', 'ACTIVE'].includes(wo.status)) reasons.push(`The work order is ${wo.status.replace(/_/g, ' ').toLowerCase()}.`);
+  if (today < wo.start_date || today > wo.end_date) reasons.push(`The work order runs ${wo.start_date} to ${wo.end_date}.`);
+  if (worker.status !== 'ACTIVE') reasons.push(`The worker is ${worker.status.toLowerCase()}.`);
+  if (!worker.medical_fitness_valid || (worker.medical_fitness_expiry && worker.medical_fitness_expiry < today)) {
+    reasons.push('Medical fitness is not valid.');
+  }
+  if (!f.assigned) reasons.push('The worker is not assigned to this work order today.');
+  if (f.on_site_elsewhere) reasons.push('The worker is already recorded as on site.');
+  if (wo.safety_permit_required && !f.permit_ok) reasons.push('No valid permit to work has been issued.');
+  if (reasons.length === 0 && (await onSiteCount(tx, wo.work_order_id)) >= wo.authorized_worker_count) {
+    reasons.push(`The authorized headcount (${wo.authorized_worker_count}) is already on site.`);
+  }
+  return reasons;
 }
 
 export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
@@ -250,7 +308,7 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
            FROM contractor_contracts WHERE company_id = $1 ORDER BY end_date DESC`,
         [id]
       );
-      return { ...rows[0], contracts: contracts.rows };
+      return { ...maskContacts(user, [rows[0] as Record<string, unknown>])[0], contracts: contracts.rows };
     })
   );
 
@@ -893,14 +951,7 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       const gate = await tx.query('SELECT 1 FROM gates WHERE gate_id = $1 AND site_id = $2 AND is_active', [b.gateId, wo.site_id]);
       if (!gate.rowCount) throw new HttpError(400, 'VALIDATION_ERROR', 'The gate is not an active gate of the work order site.');
 
-      const w = await tx.query<{
-        contractor_worker_id: string;
-        name: string;
-        company_id: string;
-        status: string;
-        medical_fitness_valid: boolean;
-        medical_fitness_expiry: string | null;
-      }>(
+      const w = await tx.query<EntryWorker>(
         `SELECT w.contractor_worker_id, p.display_name AS name, w.company_id, w.status, w.medical_fitness_valid, w.medical_fitness_expiry
            FROM contractor_workers w JOIN persons p ON p.person_id = w.person_id
           WHERE ${b.workerId ? 'w.contractor_worker_id = $1' : 'upper(w.badge_number) = upper($1)'}`,
@@ -910,47 +961,7 @@ export async function registerContractorRoutes(app: FastifyInstance, ctx: RouteC
       if (!worker) throw new HttpError(404, 'NOT_FOUND', 'No contractor worker with this badge.');
 
       const today = await siteToday(tx, wo.site_id);
-      const facts = await tx.query<{
-        company_status: string;
-        insurance_expiry: string | null;
-        contract_status: string;
-        contract_end: string;
-        contract_start: string;
-        assigned: boolean;
-        on_site_elsewhere: boolean;
-        permit_ok: boolean;
-      }>(
-        `SELECT c.status AS company_status, c.insurance_expiry_date AS insurance_expiry,
-                k.status AS contract_status, k.start_date AS contract_start, k.end_date AS contract_end,
-                EXISTS (SELECT 1 FROM contractor_assignments a WHERE a.work_order_id = $1 AND a.contractor_worker_id = $2
-                          AND a.status = 'ACTIVE' AND a.assigned_from <= $3::date AND a.assigned_to >= $3::date) AS assigned,
-                EXISTS (SELECT 1 FROM contractor_attendance t WHERE t.contractor_worker_id = $2 AND t.exit_time IS NULL) AS on_site_elsewhere,
-                EXISTS (SELECT 1 FROM contractor_permits t WHERE t.work_order_id = $1 AND t.status = 'ACTIVE'
-                          AND t.issued_date <= now() AND t.expiry_date > now()) AS permit_ok
-           FROM contractor_companies c, contractor_contracts k
-          WHERE c.company_id = $4 AND k.contract_id = $5`,
-        [wo.work_order_id, worker.contractor_worker_id, today, wo.company_id, wo.contract_id]
-      );
-      const f = facts.rows[0];
-
-      const reasons: string[] = [];
-      if (worker.company_id !== wo.company_id) reasons.push('The worker belongs to a different contractor company.');
-      if (f.company_status !== 'ACTIVE') reasons.push(`The contractor company is ${f.company_status.toLowerCase()}.`);
-      if (f.insurance_expiry && f.insurance_expiry < today) reasons.push(`The company's insurance expired on ${f.insurance_expiry}.`);
-      if (f.contract_status !== 'ACTIVE' || today < f.contract_start || today > f.contract_end) reasons.push('The contract is not in force today.');
-      if (wo.status === 'ON_HOLD') reasons.push('Work is on hold (stop-work order).');
-      else if (!['APPROVED', 'ACTIVE'].includes(wo.status)) reasons.push(`The work order is ${wo.status.replace(/_/g, ' ').toLowerCase()}.`);
-      if (today < wo.start_date || today > wo.end_date) reasons.push(`The work order runs ${wo.start_date} to ${wo.end_date}.`);
-      if (worker.status !== 'ACTIVE') reasons.push(`The worker is ${worker.status.toLowerCase()}.`);
-      if (!worker.medical_fitness_valid || (worker.medical_fitness_expiry && worker.medical_fitness_expiry < today)) {
-        reasons.push('Medical fitness is not valid.');
-      }
-      if (!f.assigned) reasons.push('The worker is not assigned to this work order today.');
-      if (f.on_site_elsewhere) reasons.push('The worker is already recorded as on site.');
-      if (wo.safety_permit_required && !f.permit_ok) reasons.push('No valid permit to work has been issued.');
-      if (reasons.length === 0 && (await onSiteCount(tx, wo.work_order_id)) >= wo.authorized_worker_count) {
-        reasons.push(`The authorized headcount (${wo.authorized_worker_count}) is already on site.`);
-      }
+      const reasons = await contractorEntryReasons(tx, wo, worker, today);
 
       if (reasons.length) {
         // The refusal is part of the security record: it is committed even though entry is denied.

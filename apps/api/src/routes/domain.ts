@@ -398,7 +398,8 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
   );
   app.post('/api/v1/visitors/:id/check-in', async request =>
     transition(request, (request.params as { id: string }).id, {
-      permission: 'GATE_ACTUATE',
+      // Every role that checks visitors in holds visitor.checkin: gate staff and reception desks alike.
+      permission: 'visitor.checkin',
       from: ['APPROVED'],
       to: 'ON_PREMISES',
       stage: 'ACTIVE',
@@ -409,7 +410,7 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
   );
   app.post('/api/v1/visitors/:id/check-out', async request =>
     transition(request, (request.params as { id: string }).id, {
-      permission: 'GATE_ACTUATE',
+      permission: 'visitor.checkout',
       from: ['ON_PREMISES'],
       to: 'COMPLETED',
       stage: 'CLOSED',

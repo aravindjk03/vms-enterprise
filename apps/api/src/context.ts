@@ -122,6 +122,25 @@ export function can(user: UserContext, permission: PermissionAction): boolean {
   return evaluateAccess(user, permission, { tenantId: user.tenantId }).allowed;
 }
 
+/** Contact fields the API returns, by the policy engine's masked-field names they correspond to. */
+const CONTACT_FIELDS = ['phone', 'email', 'primaryContactPhone', 'primaryContactEmail'];
+
+/**
+ * Applies the policy engine's privacy masking to contact details: when the user's role has personal phone
+ * and e-mail masked (ESG roles read operational data for emissions, never to contact people), those fields
+ * come back as null. Other users get the rows unchanged.
+ */
+export function maskContacts<T extends Record<string, unknown>>(user: UserContext, rows: T[]): T[] {
+  const masked = evaluateAccess(user, 'VISITOR_READ', { tenantId: user.tenantId }).maskedFields;
+  const hidden = evaluateAccess(user, 'CUSTOMER_READ', { tenantId: user.tenantId }).maskedFields;
+  if (![...masked, ...hidden].some(f => f === 'personalPhoneNumber' || f === 'visitorEmail')) return rows;
+  return rows.map(r => {
+    const copy: Record<string, unknown> = { ...r };
+    for (const f of CONTACT_FIELDS) if (f in copy) copy[f] = null;
+    return copy as T;
+  });
+}
+
 /** Enforces RBAC/ABAC through the shared policy engine; throws 403 with a generic message. */
 export function authorize(user: UserContext, permission: PermissionAction, resource: Partial<ResourceContext> = {}): void {
   const decision = evaluateAccess(user, permission, { tenantId: user.tenantId, ...resource });

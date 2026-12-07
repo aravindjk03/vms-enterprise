@@ -7,7 +7,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { RouteContext } from '../app.js';
-import { authorize } from '../context.js';
+import { authorize, maskContacts } from '../context.js';
 import { isUuid } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
 import { audit, likePattern, Paging, Reason, Uuid, withTotal } from './service/common.js';
@@ -133,7 +133,7 @@ export async function registerCustomerRoutes(app: FastifyInstance, ctx: RouteCon
           WHERE r.customer_account_id = $1 ORDER BY r.is_primary DESC, p.display_name`,
         [id]
       );
-      return { ...rows[0], representatives: reps.rows };
+      return { ...rows[0], representatives: maskContacts(user, reps.rows) };
     })
   );
 
@@ -225,7 +225,7 @@ export async function registerCustomerRoutes(app: FastifyInstance, ctx: RouteCon
           ORDER BY a.account_name, r.is_primary DESC, p.display_name LIMIT $3 OFFSET $4`,
         [...params, q.limit, q.offset]
       );
-      return withTotal(rows, q, () =>
+      return withTotal(maskContacts(user, rows), q, () =>
         tx.query(
           `SELECT count(*)::int AS n FROM customer_representatives r JOIN persons p ON p.person_id = r.person_id
              JOIN customer_accounts a ON a.customer_account_id = r.customer_account_id WHERE ${where}`,

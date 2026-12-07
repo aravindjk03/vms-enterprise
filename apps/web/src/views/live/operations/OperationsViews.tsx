@@ -289,9 +289,10 @@ export const GateDeskView: React.FC<{ user: SessionUser; navigate: (route: strin
   const denied = useApi<{ total: number }>(`/api/v1/gate/events?limit=1&result=DENIED&from=${encodeURIComponent(today.toISOString())}`);
   const d = onSite.data;
   const shortcuts: Array<[string, string]> = [
+    ['/gate/check-in', 'Check in / out'],
     ['/visitors/expected', 'Expected visitors'],
     ['/visitors/inside', 'Visitors inside'],
-    ['/contractors/attendance', 'Contractor check-in'],
+    ['/contractors/attendance', has(user, 'CONTRACTOR_GATE_CHECKIN') ? 'Contractor check-in' : 'Contractor attendance'],
     ['/gate/activity', 'Full gate log'],
     ['/emergency', 'Muster list'],
   ];
@@ -299,7 +300,7 @@ export const GateDeskView: React.FC<{ user: SessionUser; navigate: (route: strin
     <div>
       <PageHeader
         title="Gate desk"
-        subtitle={`Who is inside and what happened at your gates today${has(user, 'GATE_ACTUATE', 'CONTRACTOR_GATE_CHECKIN') ? '; check people in and out from the visitor register and contractor attendance' : ''}.`}
+        subtitle={`Who is inside and what happened at your gates today${has(user, 'visitor.checkin', 'CONTRACTOR_GATE_CHECKIN') ? '; check people in and out from the visitor register and contractor attendance' : ''}.`}
         actions={
           <button type="button" style={buttonStyle()} onClick={() => { void onSite.reload(); void events.reload(); void denied.reload(); }}>
             <RefreshCw size={14} /> Refresh
@@ -316,7 +317,7 @@ export const GateDeskView: React.FC<{ user: SessionUser; navigate: (route: strin
       </div>
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
         {shortcuts.filter(([r]) => canOpen(r)).map(([r, l]) => (
-          <button key={r} type="button" style={buttonStyle()} onClick={() => navigate(r)}>
+          <button key={r} type="button" style={buttonStyle(r === '/gate/check-in' ? 'primary' : 'secondary')} onClick={() => navigate(r)}>
             {l} <ArrowRight size={14} />
           </button>
         ))}

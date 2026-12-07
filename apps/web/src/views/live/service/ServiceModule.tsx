@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import type { SessionUser } from '../../../api/client.js';
+import { screenInScope } from '../roleScope.js';
 import { ServiceDashboard, RequestsView } from './Requests.js';
 import { WorkOrdersView } from './WorkOrders.js';
 import { ProvidersView, TechniciansView } from './Providers.js';
@@ -18,7 +19,7 @@ export const SERVICE_NAV: Array<{ route: string; label: string; anyOf: string[] 
 ];
 
 export function serviceNavFor(user: SessionUser) {
-  return SERVICE_NAV.filter(n => n.anyOf.some(p => user.permissions.includes(p)));
+  return SERVICE_NAV.filter(n => n.anyOf.some(p => user.permissions.includes(p)) && screenInScope(user, n.route));
 }
 
 export const ServiceModule: React.FC<{ route: string; user: SessionUser; navigate: (route: string) => void }> = ({ route, user, navigate }) => {

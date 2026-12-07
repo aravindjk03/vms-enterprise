@@ -135,13 +135,36 @@ refused after the visit window or more than 12 hours early; a flaky approval-eng
 * The supplied `creator-dashboard.tsx` and `navigation-menu.tsx` are kept verbatim in `components/ui`; the demo files
   were not added because they import `next/link` and this is a Vite app (hash routes are used instead).
 
+## Added: simple check-in and role-shaped menus
+
+* **Check in / out** (`/gate/check-in`, `apps/web/src/views/live/operations/QuickCheckIn.tsx`), written for people who
+  read little: two big coloured buttons (Coming in / Going out), one search box that also takes a pass or badge
+  scanner, large person cards with a green IN / blue OUT or red STOP mark, one huge LET IN / LET OUT button, and a
+  full green confirmation that resets by itself. The gate is chosen once and remembered. Measured in the browser:
+  1.4 s from pressing "Sign in" to a visitor checked in, gate choice included.
+* `GET /api/v1/gate/lookup?gateId&q` (`apps/api/src/routes/gate.ts`) lists who is expected and who is inside at the
+  gate's site, each with the next step or the reasons why not. Contractor rules come from the same function the
+  check-in uses (`contractorEntryReasons`), so the preview and the check-in can never disagree; the guard no longer
+  picks a work order. Pressing "Turn away" on a refused worker records the refusal in the gate log.
+* **Reception desks can check visitors in and out.** The receptionist role listed `visitor.checkin` but the API asked
+  for gate permissions it does not hold; visitor check-in/out now require `visitor.checkin` / `visitor.checkout`,
+  which every gate role and the receptionist hold. Approval is still refused to reception.
+* **Role-shaped menus** (`apps/web/src/views/live/roleScope.ts`): front-line staff (guard, gate operator,
+  receptionist) see only their job's screens — 13, 13 and 12 instead of 76, 42 and 51; preview screens are shown to
+  tenant-wide administrators only. A user who also holds a non-front-line role keeps that role's menu.
+* **ESG contact masking** now reaches the API: customer representatives' and contractor companies' phone and e-mail
+  are null for ESG roles (the policy engine already defined the mask; the live routes did not apply it).
+* Role sweep in the browser, one user per role (19): every menu screen opens with no "not part of your role", no
+  403/500 response and no console error; 1,347 attempts to open screens outside a role's menu were all refused; the
+  action buttons on visitor, contractor, customer, service, ESG and gate screens match each role's permissions.
+
 ## Verification (run on Node 22.22, PostgreSQL 16.15)
 
 | Check | Result |
 |---|---|
 | `npx tsc --noEmit` | 0 errors (also from a clean clone of the branch) |
-| `npm test` | 340 / 340 pass |
-| `npm run test:integration` | 48 / 48 pass (below) |
+| `npm test` | 343 / 343 pass |
+| `npm run test:integration` | 55 / 55 pass (below) |
 | Migrations | fresh database: 12 applied, 19 roles per tenant; re-run: no-op |
 | `npm run build:web` | builds with no size warnings; main script 378 kB (92 kB gzip) + React 219 kB + vendor 53 kB, screens loaded on demand |
 | `npm audit` and `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |

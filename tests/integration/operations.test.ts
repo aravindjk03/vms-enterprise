@@ -19,6 +19,8 @@ const RIVAL_T = '00000000-0000-0000-0000-0000000000b2';
 const PW = 'Operations#Test2026!';
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+// Work that must be under way "today" starts yesterday: the gate counts days in the site's time zone (Detroit),
+// which is behind UTC for part of every day.
 
 describe('Contractor, customer and operations (API + PostgreSQL)', { skip: !ADMIN_URL && 'INTEGRATION_DATABASE_URL not set' }, () => {
   let env: TestEnv;
@@ -182,7 +184,7 @@ describe('Contractor, customer and operations (API + PostgreSQL)', { skip: !ADMI
 
     const created = await siteAdmin.post('/api/v1/contractors/work-orders', {
       siteId: DETROIT, contractId, title: 'Solvent store pump overhaul', scopeOfWork: 'Replace seals on P-14', workCategory: 'MECHANICAL',
-      authorizedWorkerCount: 1, safetyPermitRequired: true, startDate: day(0), endDate: day(10),
+      authorizedWorkerCount: 1, safetyPermitRequired: true, startDate: day(-1), endDate: day(10),
     });
     assert.equal(created.statusCode, 201, created.payload);
     workOrderId = created.json().id;
@@ -280,7 +282,7 @@ describe('Contractor, customer and operations (API + PostgreSQL)', { skip: !ADMI
 
   it('suspending a worker stops them at the gate and ends their assignments', async () => {
     const wo = await siteAdmin.post('/api/v1/contractors/work-orders', {
-      siteId: DETROIT, contractId, title: 'Conveyor guarding', scopeOfWork: 'Install guards', authorizedWorkerCount: 3, startDate: day(0), endDate: day(3),
+      siteId: DETROIT, contractId, title: 'Conveyor guarding', scopeOfWork: 'Install guards', authorizedWorkerCount: 3, startDate: day(-1), endDate: day(3),
     });
     const id = wo.json().id;
     await ehs.post(`/api/v1/contractors/work-orders/${id}/approve`);

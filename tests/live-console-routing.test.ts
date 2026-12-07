@@ -76,4 +76,33 @@ describe('Live console routing and permission gating', () => {
     assert.ok((await render('RECEPTIONIST', '/contractors/work-orders')).includes(DENIED));
     assert.ok((await render('HOST', '/gate')).includes(DENIED));
   });
+
+  it('starts front-line staff on the check-in screen and keeps an explicit route', async () => {
+    for (const role of ['SECURITY_GUARD', 'GATE_OPERATOR', 'RECEPTIONIST'] as EnterpriseRole[]) {
+      const html = await renderApp({ session: sessionFor(role) });
+      assert.ok(html.includes('Where are you working?'), `${role} should land on check-in`);
+    }
+    assert.ok(!(await renderApp({ session: sessionFor('SITE_ADMIN') })).includes('Where are you working?'), 'administrators land on the overview');
+    assert.ok((await render('SECURITY_GUARD', '/gate')).includes('Gate desk'), 'an explicit route wins');
+  });
+
+  it('shows front-line staff only the screens of their job', async () => {
+    // Their roles may read these, but customer accounts and service planning are not gate work.
+    assert.ok((await render('SECURITY_GUARD', '/customers/accounts')).includes(DENIED));
+    assert.ok((await render('SECURITY_GUARD', '/contractors/companies')).includes(DENIED));
+    assert.ok((await render('RECEPTIONIST', '/services/providers')).includes('does not have access'));
+    assert.ok((await render('GATE_OPERATOR', '/services/schedules')).includes('does not have access'));
+    assert.ok((await render('SECURITY_GUARD', '/contractors/attendance')).includes('Contractor gate attendance'));
+    // A guard who is also a site administrator keeps the administrator's screens.
+    const both = sessionFor('SITE_ADMIN');
+    both.user = { ...both.user, roles: ['SECURITY_GUARD'], permissions: permissionsOfRoles(['SITE_ADMIN', 'SECURITY_GUARD']) };
+    assert.ok((await renderApp({ initialRoute: '/contractors/companies', session: both })).includes('Contractor companies'));
+  });
+
+  it('shows preview (sample data) screens to tenant-wide administrators only', async () => {
+    assert.ok((await render('SUPER_ADMIN', '/materials')).includes(SAMPLE));
+    assert.ok((await render('HOST', '/customers/visits')).includes(DENIED));
+    assert.ok((await render('SECURITY_GUARD', '/materials')).includes(DENIED));
+    assert.ok((await render('SITE_ADMIN', '/analytics')).includes(DENIED));
+  });
 });

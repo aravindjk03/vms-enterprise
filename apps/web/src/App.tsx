@@ -87,6 +87,7 @@ import { RolesView } from './views/live/admin/RolesView.js';
 import { SecurityView } from './views/live/admin/SecurityView.js';
 import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
+import { FRONT_LINE_ROLES, screenInScope, seesPreviewScreens } from './views/live/roleScope.js';
 import { apiRequest, type SessionUser } from './api/client.js';
 import { CONTRACTOR_LIVE_ROUTES, CUSTOMER_LIVE_ROUTES } from './views/live/routes.js';
 import { AppShell, menuIcons, type ShellMenuAction, type ShellNavGroup, type ShellNavItem } from './shell/AppShell.js';
@@ -115,6 +116,9 @@ const GateActivityView = lazyNamed(() => import('./views/live/operations/Operati
 const GateDeskView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'GateDeskView');
 const MusterView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'MusterView');
 const TaskInboxView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'TaskInboxView');
+const QuickCheckInView = lazyNamed(() => import('./views/live/operations/QuickCheckIn.js'), 'QuickCheckInView');
+
+/** People whose job is the gate or the front desk start on the check-in screen instead of the overview. */
 
 const RECORD_ID = /^(.*)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -178,6 +182,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
     { route: '/contractors/inside', label: 'Currently On Site', anyOf: ['CONTRACTOR_READ', 'CONTRACTOR_GATE_CHECKIN'] },
   ],
   gate: [
+    { route: '/gate/check-in', label: 'Check in / out', anyOf: ['visitor.checkin', 'CONTRACTOR_GATE_CHECKIN'] },
     { route: '/gate', label: 'Gate Desk', anyOf: ['GATE_VIEW'] },
     { route: '/gate/activity', label: 'Gate Activity Log', anyOf: ['GATE_VIEW'] },
   ],
@@ -212,11 +217,11 @@ function liveNavDomains<D extends { id: string; roles: string[]; items: NavItem[
     const liveItems: NavItem[] = (
       d.id === 'services'
         ? serviceNavFor(user)
-        : (LIVE_NAV[d.id] ?? []).filter(i => i.anyOf.length === 0 || i.anyOf.some(p => user.permissions.includes(p)))
+        : (LIVE_NAV[d.id] ?? []).filter(i => (i.anyOf.length === 0 || i.anyOf.some(p => user.permissions.includes(p))) && screenInScope(user, i.route))
     ).map(({ route, label }) => ({ route, label }));
     const liveRoutes = new Set((LIVE_NAV[d.id] ?? []).map(i => i.route));
     const sampleItems: NavItem[] =
-      d.id === 'services' || !holdsAnyRole(user, d.roles)
+      d.id === 'services' || !seesPreviewScreens(user) || !holdsAnyRole(user, d.roles)
         ? []
         : d.items
             .filter(i => !liveRoutes.has(i.route) && !(d.id === 'visitors' && i.route in LIVE_VISITOR_FILTERS))
@@ -282,7 +287,7 @@ const LIVE_VISITOR_FILTERS: Record<string, string> = {
 };
 
 export const App: React.FC<AppProps> = ({ 
-  initialRoute = '/dashboard', 
+  initialRoute, 
   initialRole = 'SUPER_ADMIN',
   session,
   demo,
@@ -290,7 +295,13 @@ export const App: React.FC<AppProps> = ({
   // Navigation & View Routing State
   // The route lives in the address bar (#/contractors/work-orders, or .../<id> with a record open) so reload,
   // Back/Forward and shared links work. A record belongs to the route it was opened on.
-  const initialPath = splitRecordRoute(pathFromHash() ?? initialRoute);
+  // An explicit route (a deep link, a test) always wins; otherwise front-line staff start at check-in.
+  const landing =
+    initialRoute ??
+    (session && FRONT_LINE_ROLES.includes(session.user.role) && (session.user.permissions.includes('visitor.checkin') || session.user.permissions.includes('CONTRACTOR_GATE_CHECKIN'))
+      ? '/gate/check-in'
+      : '/dashboard');
+  const initialPath = splitRecordRoute(pathFromHash() ?? landing);
   const [activeRoute, setActiveRoute] = useState<string>(initialPath.route);
   const [openRecordState, setOpenRecordState] = useState<{ route: string; id: string } | null>(
     initialPath.recordId ? { route: initialPath.route, id: initialPath.recordId } : null
@@ -775,6 +786,7 @@ export const App: React.FC<AppProps> = ({
       return <CustomerModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     const canOpen = (path: string) => allowedRoutes.has(splitRecordRoute(path).route);
     if (activeRoute === '/tasks' && liveGrant('/tasks')) return <TaskInboxView navigate={goTo} canOpen={canOpen} />;
+    if (activeRoute === '/gate/check-in' && liveGrant('/gate/check-in')) return <QuickCheckInView user={user} />;
     if (activeRoute === '/gate' && liveGrant('/gate')) return <GateDeskView user={user} navigate={goTo} canOpen={canOpen} />;
     if (activeRoute === '/gate/activity' && liveGrant('/gate/activity')) return <GateActivityView />;
     if (activeRoute === '/emergency' && liveGrant('/emergency')) return <MusterView />;

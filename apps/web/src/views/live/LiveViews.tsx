@@ -334,7 +334,7 @@ export const LiveVisitorsView: React.FC<{ user: SessionUser; initialStatus?: str
   const { data, error, loading, reload } = useApi<{ items: VisitorItem[]; total: number }>(path);
 
   const can = (perm: string) => user.permissions.includes(perm);
-  const canGate = can('GATE_ACTUATE');
+  const canGate = can('visitor.checkin');
   // Mirrors the server: nobody decides on a visit they registered, and someone who approves only as a host
   // decides only on the visits they host.
   const approvesOnlyAsHost = useMemo(

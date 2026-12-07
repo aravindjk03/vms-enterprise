@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  LogIn,
   AlertTriangle,
   ArrowRight,
   CalendarClock,
@@ -232,6 +233,7 @@ export const LiveDashboard: React.FC<{
     route: string;
     icon: React.ReactNode;
   }> = [
+    { label: 'Check in / out', route: '/gate/check-in', icon: <LogIn size={16} /> },
     {
       label: 'Register a visitor',
       route: '/visitors/new',

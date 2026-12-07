@@ -196,10 +196,17 @@ Administrators manage access in the console under **Administration → Users** a
 | Contractor management: companies and contracts, workers, work orders (approve/reject/hold/complete with segregation of duties), worker assignments with headcount caps, permits to work, gate check-in/out with server-side eligibility checks | **Live** |
 | Customer accounts and representatives (single primary contact, suspend/reactivate with reason) | **Live** |
 | My approvals inbox across visitor, contractor and service decisions (your own requests excluded) | **Live** |
+| **Check in / out** for gate and reception staff: tap "Coming in" or "Going out", tap the person (or type a few letters, or scan the pass or badge), press one big button. People who may not enter show a red STOP with the reason in plain words | **Live** (`GET /api/v1/gate/lookup`) |
 | Gate desk, gate activity log (append-only, refusals included), muster & occupancy list with CSV export and print | **Live** |
 | GHG activity ledger: activities captured by the workflows, totals by source and category, superseded entries never counted twice | **Live** (read) |
 | Audit log with names, filters and search | **Live** |
 | All other module screens (analytics, materials, vehicles, documents, workflows, …) | **Preview**: sample data, listed in a separate "Preview" menu group and labelled on screen |
+
+**Each role sees the screens of its job.** Security guards, gate operators and receptionists start on Check in / out
+and get a short menu (check in/out, gate desk and log, muster, visitor lists, contractor attendance, service work
+orders for technician arrivals). Preview screens (sample data) are shown only to tenant-wide administrators. ESG roles
+get contact details (phone, e-mail) masked by the API, as the privacy policy requires. See
+`apps/web/src/views/live/roleScope.ts`.
 
 **Role-based menus.** A signed-in user's menu is built from the permissions the server grants across *all* of
 their roles (19 roles; every tenant gets the full catalog, see `packages/database/migrations/009_role_catalog.sql`).
@@ -294,9 +301,9 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
 
 ## 📊 Verification & Test Metrics
 
-- **Unit / domain tests**: 340 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
+- **Unit / domain tests**: 343 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
   permission-gated rendering of every live console screen
-- **Integration tests**: 48 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
+- **Integration tests**: 55 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
   role refusal, login lockout, visitor lifecycle with segregation of duties (including secondary HOST roles),
   cross-tenant isolation, refresh-token rotation, parallel-tab refresh and reuse detection, input validation and
   security headers, 5 access-administration scenarios (temporary passwords, forced change, escalation guards, site
@@ -305,7 +312,8 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
   organization policy, signed-in devices), 12 Service scenarios, plus 8 contractor / customer / operations scenarios
   (work-order lifecycle with segregation of duties, headcount and permit enforcement at the gate, worker suspension,
   single primary representative, ESG scoping, tenant isolation of every new endpoint) and 6 dashboard-analytics scenarios (shape, permission-gated sections, site
-  scope, input validation, tenant isolation) (`npm run test:integration`).
+  scope, input validation, tenant isolation) and 7 gate check-in scenarios (lookup with one next step per person,
+  refusal reasons identical to the check-in's, scan ordering, reception desk check-in, ESG contact masking) (`npm run test:integration`).
   Details: [`docs/service/test-results.md`](docs/service/test-results.md) and [`docs/LAUNCH_READINESS.md`](docs/LAUNCH_READINESS.md)
 - **TypeScript Typecheck**: 0 errors (`tsc --noEmit`)
 - **Dependencies**: `npm audit` — 0 known vulnerabilities

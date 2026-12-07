@@ -346,6 +346,7 @@ const NavGroup: React.FC<{
         type="button"
         aria-expanded={single ? undefined : open}
         aria-current={single && active ? 'page' : undefined}
+        data-route={single ? group.items[0].route : undefined}
         onClick={() => (single ? onNavigate(group.items[0].route) : onToggle())}
         style={{
           ...rowButton,
@@ -371,6 +372,8 @@ const NavGroup: React.FC<{
                 key={item.route}
                 type="button"
                 aria-current={current ? 'page' : undefined}
+                data-route={item.route}
+                data-sample={item.sample ? 'true' : undefined}
                 onClick={() => onNavigate(item.route)}
                 style={{
                   ...rowButton,
