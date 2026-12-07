@@ -68,13 +68,13 @@ test('Section 41 Page Inventory & Route Dispatch Verification', async (t) => {
     assert.ok(html.includes('Vehicle'), 'Vehicle domain in LeftNav');
     assert.ok(html.includes('Transport'), 'Transport domain in LeftNav');
     assert.ok(html.includes('Gate Console'), 'Gate domain in LeftNav');
-    assert.ok(html.includes('Access'), 'Access domain in LeftNav');
+    assert.ok(html.includes('Barriers'), 'Barriers (access) domain in LeftNav');
     assert.ok(html.includes('Documents'), 'Documents domain in LeftNav');
     assert.ok(html.includes('Safety &amp; EHS') || html.includes('Safety & EHS'), 'Safety domain in LeftNav');
     assert.ok(html.includes('Emergency'), 'Emergency domain in LeftNav');
     assert.ok(html.includes('ESG / GHG'), 'ESG domain in LeftNav');
     assert.ok(html.includes('Analytics'), 'Analytics domain in LeftNav');
-    assert.ok(html.includes('AI Copilot'), 'AI domain in LeftNav');
+    assert.ok(html.includes('Assistant'), 'Assistant domain in LeftNav');
     assert.ok(html.includes('Administration'), 'Admin domain in LeftNav');
   });
 
