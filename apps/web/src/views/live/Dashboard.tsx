@@ -1,5 +1,5 @@
 import React from 'react';
-import {
+import { Package,
   LogIn,
   AlertTriangle,
   ArrowRight,
@@ -31,6 +31,8 @@ interface Summary {
   customerAccounts: number | null;
   upcomingCustomerVisits: number | null;
   materialMovementsToday: number | null;
+  materialWaitlisted: number | null;
+  materialExpectedToday: number | null;
   registeredVehicles: number | null;
   gateEventsToday: number | null;
 }
@@ -160,6 +162,14 @@ export const LiveDashboard: React.FC<{
       route: '/contractors/work-orders',
       accent: '#b45309',
     },
+    {
+      label: 'Material at the gate',
+      value: s?.materialMovementsToday,
+      hint: s?.materialExpectedToday ? `Today · ${s.materialExpectedToday} more expected` : 'Deliveries and dispatches today',
+      icon: <Package size={18} />,
+      route: '/materials',
+      accent: '#15803d',
+    },
   ];
   const visibleKpis = kpis.filter(k => k.value !== null);
 
@@ -170,6 +180,14 @@ export const LiveDashboard: React.FC<{
     route?: string;
     tone: 'warning' | 'danger' | 'info';
   }> = [];
+  if ((s?.materialWaitlisted ?? 0) > 0)
+    attention.push({
+      key: 'material-waitlist',
+      count: s?.materialWaitlisted ?? 0,
+      text: 'material deliveries held at the gate (waitlisted) in the last 7 days',
+      route: '/materials',
+      tone: 'warning',
+    });
   if (has(user, 'VISITOR_APPROVE') && (s?.visitorApprovalsPending ?? 0) > 0)
     attention.push({
       key: 'visits',

@@ -216,7 +216,9 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
            (SELECT count(*) FROM service_work_orders WHERE status NOT IN ('CLOSED','CANCELLED','REJECTED','COMPLETED') AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "openServiceWorkOrders",
            (SELECT count(*) FROM customer_accounts WHERE status = 'ACTIVE')::int AS "customerAccounts",
            (SELECT count(*) FROM customer_visit_transactions WHERE scheduled_start >= now() AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "upcomingCustomerVisits",
-           (SELECT count(*) FROM material_transactions WHERE created_at::date = current_date AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "materialMovementsToday",
+           (SELECT count(*) FROM material_gate_entries WHERE created_at >= date_trunc('day', now()) AND supersedes_entry_id IS NULL AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "materialMovementsToday",
+           (SELECT count(*) FROM material_gate_entries WHERE decision = 'WAITLIST' AND created_at >= now() - interval '7 days' AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "materialWaitlisted",
+           (SELECT count(*) FROM material_expected_deliveries WHERE status = 'EXPECTED' AND expected_date = current_date AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "materialExpectedToday",
            (SELECT count(*) FROM vehicles WHERE status = 'ACTIVE')::int AS "registeredVehicles",
            (SELECT count(*) FROM gate_events WHERE event_timestamp::date = current_date AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "gateEventsToday"`,
         [scope]
@@ -233,11 +235,14 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
         openServiceWorkOrders: 'SERVICE_READ',
         customerAccounts: 'CUSTOMER_READ',
         upcomingCustomerVisits: 'CUSTOMER_READ',
-        materialMovementsToday: 'MATERIAL_READ',
         registeredVehicles: 'VEHICLE_READ',
         gateEventsToday: 'GATE_VIEW',
       };
-      return Object.fromEntries(Object.entries(summary).map(([k, v]) => [k, needs[k] && !can(user, needs[k]) ? null : v]));
+      // Material gate counts follow the material gate permissions (register readers and gate staff).
+      const materialAccess = can(user, 'material.read' as PermissionAction) || can(user, 'material.gate_entry' as PermissionAction);
+      return Object.fromEntries(
+        Object.entries(summary).map(([k, v]) => [k, k.startsWith('material') ? (materialAccess ? v : null) : needs[k] && !can(user, needs[k]) ? null : v])
+      );
     })
   );
 

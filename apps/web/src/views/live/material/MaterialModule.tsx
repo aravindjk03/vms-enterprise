@@ -31,8 +31,10 @@ import {
   usePagedList,
   useSites,
   when,
+  Field,
 } from '../service/shared.js';
-import { FilterBar, SearchInput, useOpenRecord, type RecordRouting } from '../common/forms.js';
+import { SuggestInput } from '../common/SuggestInput.js';
+import { FilterBar, ReasonAction, SearchInput, useOpenRecord, type RecordRouting } from '../common/forms.js';
 import { MaterialGateView } from './MaterialGate.js';
 import {
   DECISION_STYLE,
@@ -344,10 +346,10 @@ const ExpectedDeliveriesView: React.FC<{ user: SessionUser }> = ({ user }) => {
       void list.reload();
     }
   };
-  const cancel = async (x: ExpectedDelivery) => {
-    const reason = window.prompt(`Why is the delivery from ${x.supplierName} cancelled?`);
-    if (!reason || reason.trim().length < 3) return;
-    if (await m.run(`/api/v1/material/expected/${x.id}/cancel`, { reason })) void list.reload();
+  const cancel = async (x: ExpectedDelivery, reason: string) => {
+    const ok = await m.run(`/api/v1/material/expected/${x.id}/cancel`, { reason });
+    if (ok) void list.reload();
+    return !!ok;
   };
 
   return (
@@ -377,11 +379,17 @@ const ExpectedDeliveriesView: React.FC<{ user: SessionUser }> = ({ user }) => {
         <Section title="Announce a delivery">
           <FormGrid>
             <SelectField label="Direction" value={form.direction} onChange={v => set('direction', v)} options={[{ value: 'INWARD', label: 'Coming in' }, { value: 'OUTWARD', label: 'Going out' }]} required />
-            <TextField label="Supplier / company" value={form.supplierName} onChange={v => set('supplierName', v)} required />
-            <TextField label="PO number" value={form.poNumber} onChange={v => set('poNumber', v)} />
+            <Field label="Supplier / company" required>
+              <SuggestInput source="suppliers" value={form.supplierName} onChange={v => set('supplierName', v)} placeholder="Pick or type" required />
+            </Field>
+            <Field label="PO number">
+              <SuggestInput source="po-numbers" value={form.poNumber} onChange={v => set('poNumber', v)} />
+            </Field>
             <TextField label="Invoice number (if known)" value={form.invoiceNumber} onChange={v => set('invoiceNumber', v)} />
             <TextField label="Expected on" type="date" value={form.expectedDate} onChange={v => set('expectedDate', v)} required />
-            <TextField label="Vehicle number (if known)" value={form.vehicleRegistration} onChange={v => set('vehicleRegistration', v)} />
+            <Field label="Vehicle number (if known)">
+              <SuggestInput source="vehicles" uppercase value={form.vehicleRegistration} onChange={v => set('vehicleRegistration', v)} />
+            </Field>
           </FormGrid>
           <div style={{ marginTop: '12px' }}>
             <TextField label="What material?" value={form.itemsDescription} onChange={v => set('itemsDescription', v)} multiline required />
@@ -418,9 +426,15 @@ const ExpectedDeliveriesView: React.FC<{ user: SessionUser }> = ({ user }) => {
             </span>
             <span style={{ fontWeight: 600, color: x.status === 'ARRIVED' ? '#15803d' : x.status === 'CANCELLED' ? colors.slate[500] : colors.primary[700] }}>{x.status === 'EXPECTED' ? 'Expected' : x.status === 'ARRIVED' ? 'Arrived' : 'Cancelled'}</span>
             {canAnnounce && x.status === 'EXPECTED' && (
-              <button type="button" style={buttonStyle()} onClick={() => void cancel(x)}>
-                Cancel
-              </button>
+              <ReasonAction
+                label="Cancel"
+                title={`Cancel the delivery from ${x.supplierName}?`}
+                description="The gate stops expecting this truck. The reason is kept in the audit log."
+                danger
+                busy={m.busy}
+                error={m.error}
+                run={reason => cancel(x, reason)}
+              />
             )}
           </div>
         ))}

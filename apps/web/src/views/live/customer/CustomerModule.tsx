@@ -7,7 +7,8 @@ import { Plus, Star, UserPlus } from 'lucide-react';
 import type { ColumnDef } from '@vms/ui';
 import type { SessionUser } from '../../../api/client.js';
 import { PageHeader, useApi } from '../LiveViews.js';
-import { BackLink, buttonStyle, ErrorNote, fmt, FormGrid, KeyValues, Notice, PagedTable, pill, Section, SelectField, TextField, titleWithRef, usePagedList } from '../service/shared.js';
+import { BackLink, buttonStyle, ErrorNote, Field, fmt, FormGrid, KeyValues, Notice, PagedTable, pill, Section, SelectField, TextField, titleWithRef, usePagedList } from '../service/shared.js';
+import { SuggestInput } from '../common/SuggestInput.js';
 import { compact, FilterBar, FilterSelect, FormDialog, has, type RecordRouting, useOpenRecord, Muted, options, ReasonAction, SearchInput, SimpleTable, useSend } from '../common/forms.js';
 
 const TIERS = ['STANDARD', 'TIER_1_STRATEGIC', 'OEM', 'KEY_ACCOUNT'];
@@ -259,7 +260,9 @@ const RepForm: React.FC<{ accountId: string; onClose: () => void; onSaved: () =>
         <TextField label="First name" value={f.firstName} onChange={set('firstName')} required maxLength={128} />
         <TextField label="Last name" value={f.lastName} onChange={set('lastName')} required maxLength={128} />
         <TextField label="Job title" value={f.jobTitle} onChange={set('jobTitle')} maxLength={128} />
-        <TextField label="Department" value={f.department} onChange={set('department')} maxLength={128} />
+        <Field label="Department">
+          <SuggestInput source="list:DEPARTMENT" value={f.department} onChange={set('department')} maxLength={128} placeholder="Pick or type" />
+        </Field>
         <TextField label="Email" value={f.email} onChange={set('email')} type="email" maxLength={255} />
         <TextField label="Phone" value={f.phone} onChange={set('phone')} type="tel" maxLength={64} />
       </FormGrid>

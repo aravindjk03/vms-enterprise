@@ -27,7 +27,9 @@ import { defaultSiteId,
   usePagedList,
   useSites,
   when,
+  Field,
 } from './shared.js';
+import { SuggestInput } from '../common/SuggestInput.js';
 
 // ---------------------------------------------------------------------------
 // Calendar
@@ -349,7 +351,9 @@ const ScheduleForm: React.FC<{ onCancel: () => void; onCreated: (id: string) => 
           <SelectField label="Provider" value={f.providerId} onChange={set('providerId')} required options={providers.map(p => ({ value: p.id, label: p.name }))} />
           <SelectField label="Maintenance lead" value={f.maintenanceLeadId} onChange={set('maintenanceLeadId')} required options={staff.map(s => ({ value: s.userId, label: s.fullName }))} />
           <TextField label="Title" value={f.title} onChange={set('title')} required maxLength={255} />
-          <TextField label="Category" value={f.serviceCategory} onChange={set('serviceCategory')} required maxLength={64} />
+          <Field label="Category" required>
+            <SuggestInput source="list:SERVICE_CATEGORY" value={f.serviceCategory} onChange={set('serviceCategory')} maxLength={64} placeholder="Pick or type" required />
+          </Field>
           <SelectField label="Frequency" value={f.frequency} onChange={set('frequency')} required options={['DAILY', 'WEEKLY', 'MONTHLY'].map(x => ({ value: x, label: label(x) }))} />
           <TextField label="Every N periods" type="number" value={f.intervalCount} onChange={set('intervalCount')} required />
           {f.frequency === 'MONTHLY' && <TextField label="Day of month (1–28)" type="number" value={f.dayOfMonth} onChange={set('dayOfMonth')} required />}

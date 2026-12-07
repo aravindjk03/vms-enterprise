@@ -5,6 +5,8 @@ import { permissionsOfRoles } from '@vms/permissions';
 import { colors, radius, shadows } from '@vms/ui/tokens';
 import { ApiError, apiRequest, type SessionUser } from '../../api/client.js';
 import { ReasonDialog } from './admin/common.js';
+import { SuggestInput } from './common/SuggestInput.js';
+import { defaultSiteId } from './siteContext.js';
 
 // ---------------------------------------------------------------------------
 // Shared primitives
@@ -676,7 +678,7 @@ const RegisterVisitorForm: React.FC<{ user: SessionUser; onClose: () => void; on
     apiRequest<{ items: Array<{ siteId: string; name: string }> }>('/api/v1/sites')
       .then(r => {
         setSites(r.items.map(s => ({ id: s.siteId, label: s.name })));
-        setForm(f => ({ ...f, siteId: f.siteId || r.items[0]?.siteId || '' }));
+        setForm(f => ({ ...f, siteId: f.siteId || defaultSiteId(r.items) }));
       })
       .catch(err => setError(describeError(err)));
     apiRequest<{ items: Array<{ userId: string; fullName: string }> }>('/api/v1/hosts')
@@ -728,7 +730,7 @@ const RegisterVisitorForm: React.FC<{ user: SessionUser; onClose: () => void; on
           <input style={inputStyle} value={form.lastName} onChange={set('lastName')} required maxLength={100} />
         </Field>
         <Field label="Company">
-          <input style={inputStyle} value={form.companyName} onChange={set('companyName')} maxLength={255} />
+          <SuggestInput source="visitor-companies" value={form.companyName} onChange={v => setForm(f => ({ ...f, companyName: v }))} maxLength={255} placeholder="Pick or type" />
         </Field>
         <Field label="E-mail (gets the confirmation)">
           <input type="email" style={inputStyle} value={form.email} onChange={set('email')} maxLength={255} autoComplete="off" placeholder="optional" />

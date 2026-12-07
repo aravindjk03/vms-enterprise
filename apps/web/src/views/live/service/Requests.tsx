@@ -27,7 +27,9 @@ import { defaultSiteId,
   usePagedList,
   useSites,
   when,
+  Field,
 } from './shared.js';
+import { SuggestInput } from '../common/SuggestInput.js';
 
 // ---------------------------------------------------------------------------
 // Dashboard
@@ -284,7 +286,9 @@ const RequestForm: React.FC<{ user: SessionUser; onCancel: () => void; onCreated
         <FormGrid>
           <SelectField label="Site" value={f.siteId} onChange={set('siteId')} required options={sites.map(s => ({ value: s.siteId, label: s.name }))} />
           <SelectField label="Service type" value={f.serviceType} onChange={set('serviceType')} required options={SERVICE_TYPES.map(t => ({ value: t, label: label(t) }))} />
-          <TextField label="Category (e.g. HVAC, Robotic calibration)" value={f.serviceCategory} onChange={set('serviceCategory')} required maxLength={64} />
+          <Field label="Category" required>
+            <SuggestInput source="list:SERVICE_CATEGORY" value={f.serviceCategory} onChange={set('serviceCategory')} maxLength={64} placeholder="Pick or type, e.g. HVAC" required />
+          </Field>
           <SelectField label="Priority" value={f.priority} onChange={set('priority')} required options={PRIORITIES.map(p => ({ value: p, label: label(p) }))} />
           <TextField label="Title" value={f.title} onChange={set('title')} required maxLength={255} />
           <TextField label="Work location" value={f.workLocation} onChange={set('workLocation')} maxLength={255} />

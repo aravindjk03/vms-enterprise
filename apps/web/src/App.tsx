@@ -82,7 +82,7 @@ import type { CustomerSubView } from './views/customer/CustomerManagementView.js
 import type { ContractorSubView } from './views/contractor/ContractorManagementView.js';
 import { LiveVisitorsView } from './views/live/LiveViews.js';
 import { LiveDashboard } from './views/live/Dashboard.js';
-import { setPreferredSite } from './views/live/service/shared.js';
+import { setPreferredSite } from './views/live/siteContext.js';
 import { SitesView } from './views/live/admin/SitesView.js';
 import { ValueListsView } from './views/live/admin/ValueListsView.js';
 import { VehiclesView } from './views/live/VehiclesView.js';
@@ -229,7 +229,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
 };
 
 /** Screens the demo build renders with the live console's components (answered by the in-browser demo backend). */
-const DEMO_SHARED_ROUTES = ['/dashboard', '/gate/check-in', '/admin/users', '/admin/roles', '/admin/security', '/admin/audit'];
+const DEMO_SHARED_ROUTES = ['/dashboard', '/gate/check-in', '/admin/users', '/admin/roles', '/admin/security', '/admin/audit', ...MATERIAL_LIVE_ROUTES];
 
 /** Roles that see the sample-data preview screens of a group; tenant-wide admins see what super admins see. */
 function holdsAnyRole(user: SessionUser, roles: string[]): boolean {
@@ -620,6 +620,11 @@ export const App: React.FC<AppProps> = ({
           if (d.id === 'gate' && demoUser && canCheckIn(demoUser)) {
             // The one-tap check-in screen works in the demo too (answered from sample data).
             return { ...d, roles: [...d.roles, activeRole], items: [{ route: '/gate/check-in', label: 'Check in / out' }, ...(d.roles.includes(activeRole) ? forRole(d.items) : [])] };
+          }
+          if (d.id === 'materials' && demoUser) {
+            // The material gate screens work in the demo too (answered from sample data).
+            const items = (LIVE_NAV.materials ?? []).filter((i) => i.anyOf.some((p) => demoUser.permissions.includes(p))).map(({ route, label }) => ({ route, label }));
+            return { ...d, roles: items.length ? [...d.roles, activeRole] : d.roles, items };
           }
           if (d.id !== 'admin') return { ...d, items: forRole(d.items) };
           const sample = d.roles.includes(activeRole) ? d.items.filter((i) => i.route !== '/admin/audit') : [];

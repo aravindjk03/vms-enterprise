@@ -30,7 +30,9 @@ import {
   when,
   localDateString,
   reference,
+  Field,
 } from '../service/shared.js';
+import { SuggestInput } from '../common/SuggestInput.js';
 import { compact, FilterBar, FilterSelect, FormDialog, has, type RecordRouting, useOpenRecord, Muted, options, ReasonAction, SearchInput, SimpleTable, useSend } from '../common/forms.js';
 
 const CLASSIFICATIONS = ['GENERAL_CONTRACTOR', 'ELECTRICAL', 'MECHANICAL', 'CIVIL', 'LOGISTICS', 'SECURITY', 'FACILITY_MANAGEMENT', 'SPECIALIZED'];
@@ -381,7 +383,9 @@ const WorkerForm: React.FC<{ companies: Array<{ value: string; label: string }>;
         <TextField label="First name" value={f.firstName} onChange={set('firstName')} required maxLength={128} />
         <TextField label="Last name" value={f.lastName} onChange={set('lastName')} required maxLength={128} />
         <TextField label="Badge number" value={f.badgeNumber} onChange={set('badgeNumber')} required maxLength={64} />
-        <TextField label="Trade / skill" value={f.tradeSkill} onChange={set('tradeSkill')} required maxLength={64} />
+        <Field label="Trade / skill" required>
+          <SuggestInput source="list:TRADE" value={f.tradeSkill} onChange={set('tradeSkill')} maxLength={64} placeholder="Pick or type" required />
+        </Field>
         <TextField label="Designation" value={f.designation} onChange={set('designation')} maxLength={128} />
         <TextField label="Phone" value={f.phone} onChange={set('phone')} type="tel" maxLength={64} />
         <TextField label="Email" value={f.email} onChange={set('email')} type="email" maxLength={128} />

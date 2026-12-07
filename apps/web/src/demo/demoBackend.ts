@@ -9,6 +9,7 @@ import type { EnterpriseRole } from '@vms/types';
 import { ApiError, type SessionUser } from '../api/client.js';
 import { DEMO_SITES } from '../mockData.js';
 import { demoAnalytics, handleGate, seedGateState, type DemoGateState } from './demoGate.js';
+import { handleMaterial, seedMaterialState, type DemoMaterialState } from './demoMaterial.js';
 
 export interface DemoSite {
   siteId: string;
@@ -81,6 +82,8 @@ interface DemoState {
   policyUpdatedAt: string | null;
   /** Gate sample data (visitors and workers due today, gate log); created on first use. */
   gate?: DemoGateState;
+  /** Material gate sample data; created on first use. */
+  material?: DemoMaterialState;
 }
 
 const STORAGE_KEY = 'vms.demo.state.v2';
@@ -363,6 +366,19 @@ export function createDemoBackend(actor: SessionUser) {
       }
     }
 
+    if (path.startsWith('/api/v1/material/') || path.startsWith('/api/v1/lookups/')) {
+      state.material ??= seedMaterialState(DEMO_BACKEND_SITES);
+      const answer = handleMaterial(method, path, params, body ?? undefined, {
+        st: state.material,
+        sites: DEMO_BACKEND_SITES.filter(s => scope.includes(s.siteId)),
+        can: p => can(p as PermissionAction),
+        actorName: actor.fullName,
+        organizationName: DEMO_ORG,
+      });
+      save(state);
+      return answer;
+    }
+
     if (method === 'GET' && path === '/api/v1/dashboard/summary') {
       const gate = (p: PermissionAction, v: number) => (can(p) ? v : null);
       return {
@@ -374,7 +390,9 @@ export function createDemoBackend(actor: SessionUser) {
         openServiceWorkOrders: gate('SERVICE_READ', 27),
         customerAccounts: gate('CUSTOMER_READ', 31),
         upcomingCustomerVisits: gate('CUSTOMER_READ', 4),
-        materialMovementsToday: gate('MATERIAL_READ', 102),
+        materialMovementsToday: can('material.read' as PermissionAction) || can('material.gate_entry' as PermissionAction) ? 102 : null,
+        materialWaitlisted: can('material.read' as PermissionAction) || can('material.gate_entry' as PermissionAction) ? 3 : null,
+        materialExpectedToday: can('material.read' as PermissionAction) || can('material.gate_entry' as PermissionAction) ? 5 : null,
         registeredVehicles: gate('VEHICLE_READ', 58),
         gateEventsToday: gate('GATE_VIEW', 386),
       };

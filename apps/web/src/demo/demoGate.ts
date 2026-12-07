@@ -154,7 +154,7 @@ export function handleGate(
     });
 
   if (method === 'GET' && path === '/api/v1/gates') {
-    if (!can('GATE_VIEW') && !can('visitor.checkin') && !can('CONTRACTOR_GATE_CHECKIN')) throw forbidden();
+    if (!can('GATE_VIEW') && !can('visitor.checkin') && !can('CONTRACTOR_GATE_CHECKIN') && !can('material.gate_entry')) throw forbidden();
     return { items: gates.map(({ siteName: _s, ...g }) => g) };
   }
 

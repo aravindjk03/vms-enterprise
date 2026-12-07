@@ -30,7 +30,9 @@ import { defaultSiteId,
   usePagedList,
   useSites,
   when,
+  Field,
 } from './shared.js';
+import { SuggestInput } from '../common/SuggestInput.js';
 
 interface WorkOrderRow {
   id: string;
@@ -234,7 +236,9 @@ const WorkOrderForm: React.FC<{ requestId: string | null; onCancel: () => void; 
         <FormGrid>
           <SelectField label="Site" value={f.siteId} onChange={set('siteId')} required options={sites.map(s => ({ value: s.siteId, label: s.name }))} />
           <SelectField label="Provider" value={f.providerId} onChange={set('providerId')} required options={providers.map(p => ({ value: p.id, label: p.name }))} />
-          <TextField label="Category" value={f.serviceCategory} onChange={set('serviceCategory')} required maxLength={64} />
+          <Field label="Category" required>
+            <SuggestInput source="list:SERVICE_CATEGORY" value={f.serviceCategory} onChange={set('serviceCategory')} maxLength={64} placeholder="Pick or type" required />
+          </Field>
           <SelectField label="Service type" value={f.serviceType} onChange={set('serviceType')} required options={SERVICE_TYPES.map(t => ({ value: t, label: label(t) }))} />
           <SelectField label="Priority" value={f.priority} onChange={set('priority')} required options={PRIORITIES.map(p => ({ value: p, label: label(p) }))} />
           <SelectField label="Maintenance lead" value={f.maintenanceLeadId} onChange={set('maintenanceLeadId')} required options={staff.map(s => ({ value: s.userId, label: s.fullName }))} />

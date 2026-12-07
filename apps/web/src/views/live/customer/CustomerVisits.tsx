@@ -197,10 +197,10 @@ const VisitForm: React.FC<{ onClose: () => void; onSaved: (id: string) => void }
         <TextField label="Starts" type="datetime-local" value={f.start} onChange={set('start')} required />
         <TextField label="Ends" type="datetime-local" value={f.end} onChange={set('end')} required />
         <Field label="Purpose">
-          <SuggestInput source={['Quality review', 'Supplier audit', 'Product launch', 'Process review', 'Plant tour', 'Commercial meeting']} value={f.purpose} onChange={set('purpose')} maxLength={255} />
+          <SuggestInput source="list:VISIT_PURPOSE" value={f.purpose} onChange={set('purpose')} maxLength={255} />
         </Field>
         <Field label="Department">
-          <SuggestInput source={['Quality', 'Engineering', 'Production', 'Sales', 'Purchasing', 'Logistics', 'Management']} value={f.department} onChange={set('department')} maxLength={128} />
+          <SuggestInput source="list:DEPARTMENT" value={f.department} onChange={set('department')} maxLength={128} />
         </Field>
       </FormGrid>
       <Section title="Who is coming">
@@ -231,7 +231,7 @@ const VisitForm: React.FC<{ onClose: () => void; onSaved: (id: string) => void }
         {reqs.map((r, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
             <div style={{ width: 200 }}>
-              <SuggestInput source={['PPE', 'SAFETY_BRIEFING', 'ESCORT', 'LAPTOP_DECLARATION', 'PHOTO_PERMIT', 'ID_CHECK']} value={r.type} uppercase onChange={v => setReqs(rs => rs.map((x, j) => (j === i ? { ...x, type: v } : x)))} />
+              <SuggestInput source="list:ENTRY_REQUIREMENT" value={r.type} uppercase onChange={v => setReqs(rs => rs.map((x, j) => (j === i ? { ...x, type: v } : x)))} />
             </div>
             <input aria-label="Requirement details" style={inputStyle} value={r.description} placeholder="What exactly is needed" maxLength={1000} onChange={e => setReqs(rs => rs.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} />
             <button type="button" aria-label="Remove requirement" style={buttonStyle()} onClick={() => setReqs(rs => rs.filter((_, j) => j !== i))}>

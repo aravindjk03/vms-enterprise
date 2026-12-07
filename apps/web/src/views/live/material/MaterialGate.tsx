@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Camera, Check, CircleAlert, Clock, DoorOpen, FileText, PackageCheck, Plus, RotateCcw, Truck, X } from 'lucide-react';
 import { ApiError, apiRequest, newIdempotencyKey, type SessionUser } from '../../../api/client.js';
 import { describeError, useApi, useDebounced } from '../LiveViews.js';
+import { SuggestInput } from '../common/SuggestInput.js';
 import {
   DECISION_STYLE,
   StampBadge,
@@ -147,6 +148,8 @@ type Screen = { kind: 'home' } | { kind: 'form'; form: Form } | { kind: 'decide'
 
 export const MaterialGateView: React.FC<{ user: SessionUser }> = ({ user }) => {
   const gates = useApi<{ items: Gate[] }>('/api/v1/gates');
+  const sites = useApi<{ items: Array<{ siteId: string; name: string }> }>('/api/v1/sites');
+  const siteName = (id: string) => sites.data?.items.find(x => x.siteId === id)?.name;
   const activeGates = useMemo(() => (gates.data?.items ?? []).filter(g => g.isActive && (user.siteIds.length === 0 || user.siteIds.includes(g.siteId))), [gates.data, user.siteIds]);
   const [gateId, setGateId] = useState<string | null>(() => {
     try {
@@ -187,7 +190,11 @@ export const MaterialGateView: React.FC<{ user: SessionUser }> = ({ user }) => {
         <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
           {activeGates.map(g => (
             <button key={g.gateId} type="button" onClick={() => chooseGate(g.gateId)} style={{ ...plainButton, minHeight: '80px', justifyContent: 'flex-start', fontSize: '19px' }}>
-              <DoorOpen size={30} color={BLUE} /> {g.name}
+              <DoorOpen size={30} color={BLUE} />
+              <span style={{ display: 'grid', textAlign: 'left' }}>
+                {g.name}
+                {new Set(activeGates.map(x => x.siteId)).size > 1 && siteName(g.siteId) && <span style={{ fontSize: '14px', color: MUTED, fontWeight: 400 }}>{siteName(g.siteId)}</span>}
+              </span>
             </button>
           ))}
         </div>
@@ -525,13 +532,13 @@ const EntryForm: React.FC<{ gate: Gate; initial: Form; onCancel: () => void; onD
         </div>
         <div style={{ display: 'grid', gap: '14px', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
           <Label text="Supplier / company" required>
-            <input style={input} value={f.supplierName} onChange={e => set('supplierName', e.target.value)} autoComplete="off" />
+            <SuggestInput source="suppliers" style={input} value={f.supplierName} onChange={v => set('supplierName', v)} />
           </Label>
           <Label text="Vehicle number">
-            <input style={{ ...input, textTransform: 'uppercase' }} value={f.vehicleRegistration} onChange={e => set('vehicleRegistration', e.target.value)} autoComplete="off" />
+            <SuggestInput source="vehicles" uppercase style={input} value={f.vehicleRegistration} onChange={v => set('vehicleRegistration', v)} />
           </Label>
           <Label text="PO number" hint="Printed on the invoice as “PO” or “Order no.”">
-            <input style={input} value={f.poNumber} onChange={e => set('poNumber', e.target.value)} autoComplete="off" />
+            <SuggestInput source="po-numbers" style={input} value={f.poNumber} onChange={v => set('poNumber', v)} />
           </Label>
           <Label text="Invoice number">
             <input style={input} value={f.invoiceNumber} onChange={e => set('invoiceNumber', e.target.value)} autoComplete="off" />
