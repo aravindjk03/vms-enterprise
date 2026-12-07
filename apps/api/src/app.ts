@@ -24,6 +24,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerDomainRoutes } from './routes/domain.js';
 import { registerContractorRoutes } from './routes/contractor.js';
 import { registerCustomerRoutes } from './routes/customer.js';
+import { registerCustomerVisitRoutes } from './routes/customerVisits.js';
 import { registerOperationsRoutes } from './routes/operations.js';
 import { registerServiceRoutes } from './routes/service/index.js';
 import { DomainRuleError } from '@vms/service';
@@ -232,6 +233,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerServiceRoutes(app, ctx);
   await registerContractorRoutes(app, ctx);
   await registerCustomerRoutes(app, ctx);
+  await registerCustomerVisitRoutes(app, ctx);
   await registerOperationsRoutes(app, ctx);
   await registerAnalyticsRoutes(app, ctx);
   await registerGateRoutes(app, ctx);

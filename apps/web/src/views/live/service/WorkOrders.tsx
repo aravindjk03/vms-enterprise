@@ -4,7 +4,7 @@ import { colors, radius } from '@vms/ui/tokens';
 import type { ColumnDef } from '@vms/ui';
 import { apiRequest, type SessionUser } from '../../../api/client.js';
 import { PageHeader, toLocalInput, useApi } from '../LiveViews.js';
-import {
+import { defaultSiteId,
   BackLink,
   buttonStyle,
   can,
@@ -200,7 +200,7 @@ const WorkOrderForm: React.FC<{ requestId: string | null; onCancel: () => void; 
   }, [requestId]);
 
   useEffect(() => {
-    if (!f.siteId && sites.length) setF(x => ({ ...x, siteId: sites[0].siteId }));
+    if (!f.siteId && sites.length) setF(x => ({ ...x, siteId: defaultSiteId(sites) }));
   }, [sites, f.siteId]);
 
   const set = (k: keyof typeof f) => (v: string) => setF(x => ({ ...x, [k]: v }));

@@ -4,7 +4,7 @@ import { colors, radius } from '@vms/ui/tokens';
 import type { ColumnDef } from '@vms/ui';
 import { apiRequest, type SessionUser } from '../../../api/client.js';
 import { PageHeader, useApi } from '../LiveViews.js';
-import {
+import { defaultSiteId,
   BackLink,
   buttonStyle,
   card,
@@ -255,7 +255,7 @@ const RequestForm: React.FC<{ user: SessionUser; onCancel: () => void; onCreated
     safetyPermitRequired: false,
   });
   useEffect(() => {
-    if (!f.siteId && sites.length) setF(x => ({ ...x, siteId: user.defaultSiteId && sites.some(s => s.siteId === user.defaultSiteId) ? user.defaultSiteId : sites[0].siteId }));
+    if (!f.siteId && sites.length) setF(x => ({ ...x, siteId: defaultSiteId(sites, user.defaultSiteId) }));
   }, [sites, f.siteId, user.defaultSiteId]);
   const set = (k: keyof typeof f) => (v: string) => setF(x => ({ ...x, [k]: v }));
 

@@ -101,7 +101,10 @@ describe('Live console routing and permission gating', () => {
 
   it('shows preview (sample data) screens to tenant-wide administrators only', async () => {
     assert.ok((await render('SUPER_ADMIN', '/vehicles')).includes(SAMPLE));
-    assert.ok((await render('HOST', '/customers/visits')).includes(DENIED));
+    assert.ok((await render('HOST', '/vehicles')).includes(DENIED));
+    // Customer visits are live: a host (who books them) gets the live screen, also through an old sample link.
+    assert.ok(!(await render('HOST', '/customers/visits')).includes(SAMPLE));
+    assert.ok(!(await render('HOST', '/customers/inside')).includes(DENIED));
     assert.ok((await render('SECURITY_GUARD', '/vehicles')).includes(DENIED));
     // The material register is live now, so it is never a preview.
     assert.ok(!(await render('SUPER_ADMIN', '/materials')).includes(SAMPLE));

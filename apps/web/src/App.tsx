@@ -82,6 +82,7 @@ import type { CustomerSubView } from './views/customer/CustomerManagementView.js
 import type { ContractorSubView } from './views/contractor/ContractorManagementView.js';
 import { LiveVisitorsView } from './views/live/LiveViews.js';
 import { LiveDashboard } from './views/live/Dashboard.js';
+import { setPreferredSite } from './views/live/service/shared.js';
 import { UsersView } from './views/live/admin/UsersView.js';
 import { RolesView } from './views/live/admin/RolesView.js';
 import { SecurityView } from './views/live/admin/SecurityView.js';
@@ -94,7 +95,7 @@ import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
 import { FRONT_LINE_ROLES, screenInScope, seesPreviewScreens } from './views/live/roleScope.js';
 import { apiRequest, type SessionUser } from './api/client.js';
-import { CONTRACTOR_LIVE_ROUTES, CUSTOMER_LIVE_ROUTES, MATERIAL_LIVE_ROUTES } from './views/live/routes.js';
+import { CONTRACTOR_LIVE_ROUTES, CUSTOMER_LIVE_ROUTES, LIVE_ALIASES, MATERIAL_LIVE_ROUTES } from './views/live/routes.js';
 import { AppShell, menuIcons, type ShellMenuAction, type ShellNavGroup, type ShellNavItem } from './shell/AppShell.js';
 import { SiteSwitcher } from './shell/SiteSwitcher.js';
 
@@ -183,6 +184,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
   customers: [
     { route: '/customers/accounts', label: 'Customer Accounts', anyOf: ['CUSTOMER_READ'] },
     { route: '/customers/representatives', label: 'Representatives', anyOf: ['CUSTOMER_READ'] },
+    { route: '/customers/visits', label: 'Customer Visits', anyOf: ['CUSTOMER_READ'] },
   ],
   contractors: [
     { route: '/contractors/companies', label: 'Companies & Contracts', anyOf: ['CONTRACTOR_READ'] },
@@ -327,6 +329,7 @@ export const App: React.FC<AppProps> = ({
   const [activeSiteContext, setActiveSiteContext] = useState<SiteContextOption>(DEMO_SITES[0]);
   // Signed in: the site switcher lists the sites the server says this user may access (never demo sites).
   const [liveSites, setLiveSites] = useState<SiteContextOption[]>([]);
+  useEffect(() => setPreferredSite(activeSiteContext.siteId), [activeSiteContext.siteId]);
   useEffect(() => {
     if (!session) return;
     apiRequest<{ items: Array<{ siteId: string; name: string }> }>('/api/v1/sites')
@@ -424,27 +427,9 @@ export const App: React.FC<AppProps> = ({
       icon: <Handshake size={18} />,
       roles: ['SUPER_ADMIN', 'SITE_ADMIN', 'SECURITY_GUARD', 'RECEPTIONIST', 'HOST', 'AUDITOR', 'MANAGEMENT', 'EHS_MANAGER', 'ESG_MANAGER'],
       items: [
-        { route: '/customers', label: 'Customer Dashboard' },
         { route: '/customers/accounts', label: 'Customer Accounts' },
         { route: '/customers/representatives', label: 'Representatives' },
-        { route: '/customers/visits', label: 'All Customer Visits' },
-        { route: '/customers/new', label: 'New Customer Visit' },
-        { route: '/customers/meetings', label: 'Customer Meetings' },
-        { route: '/customers/audits', label: 'Customer Audits' },
-        { route: '/customers/inspections', label: 'Customer Inspections' },
-        { route: '/customers/quality', label: 'Quality Visits' },
-        { route: '/customers/technical', label: 'Technical Visits' },
-        { route: '/customers/plant', label: 'Plant Visits' },
-        { route: '/customers/delegations', label: 'Delegations' },
-        { route: '/customers/expected', label: 'Expected Today' },
-        { route: '/customers/inside', label: 'Currently Inside' },
-        { route: '/customers/approvals', label: 'Pending Approvals' },
-        { route: '/customers/nda', label: 'Legal / NDA Requirements' },
-        { route: '/customers/exceptions', label: 'Visit Exceptions' },
-        { route: '/customers/completed', label: 'Completed Visits' },
-        { route: '/customers/cancelled', label: 'Cancelled / No-Show' },
-        { route: '/customers/history', label: 'Customer Visit History' },
-        { route: '/customers/traceability', label: 'ESG Activity Traceability' },
+        { route: '/customers/visits', label: 'Customer Visits' },
       ],
     },
     {
@@ -779,7 +764,7 @@ export const App: React.FC<AppProps> = ({
       return <ContractorModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     if (MATERIAL_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
       return <MaterialModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
-    if (CUSTOMER_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
+    if (CUSTOMER_LIVE_ROUTES.includes(activeRoute) && liveGrant(LIVE_ALIASES[activeRoute] ?? activeRoute))
       return <CustomerModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     const canOpen = (path: string) => allowedRoutes.has(splitRecordRoute(path).route);
     if (activeRoute === '/tasks' && liveGrant('/tasks')) return <TaskInboxView navigate={goTo} canOpen={canOpen} />;
@@ -805,6 +790,7 @@ export const App: React.FC<AppProps> = ({
   );
   const routeAllowed =
     allowedRoutes.has(activeRoute) ||
+    (activeRoute in LIVE_ALIASES && allowedRoutes.has(LIVE_ALIASES[activeRoute])) ||
     tabbedModules.has(moduleOf(activeRoute)) ||
     (!!session && activeRoute.startsWith('/services')) ||
     (!session && activeRoute === '/kiosk');

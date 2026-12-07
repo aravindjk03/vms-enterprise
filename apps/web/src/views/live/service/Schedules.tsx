@@ -4,7 +4,7 @@ import { colors, radius } from '@vms/ui/tokens';
 import type { ColumnDef } from '@vms/ui';
 import { apiRequest, type SessionUser } from '../../../api/client.js';
 import { PageHeader, useApi } from '../LiveViews.js';
-import {
+import { defaultSiteId,
   BackLink,
   buttonStyle,
   can,
@@ -312,7 +312,7 @@ const ScheduleForm: React.FC<{ onCancel: () => void; onCreated: (id: string) => 
     apiRequest<{ items: Array<{ userId: string; fullName: string }> }>('/api/v1/service/staff').then(r => setStaff(r.items)).catch(() => undefined);
   }, []);
   useEffect(() => {
-    if (!f.siteId && sites.length) setF(x => ({ ...x, siteId: sites[0].siteId }));
+    if (!f.siteId && sites.length) setF(x => ({ ...x, siteId: defaultSiteId(sites) }));
   }, [sites, f.siteId]);
   const set = (k: keyof typeof f) => (v: string) => setF(x => ({ ...x, [k]: v }));
   const submit = async (e: React.FormEvent) => {

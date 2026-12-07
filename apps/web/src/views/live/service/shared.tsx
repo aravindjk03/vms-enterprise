@@ -242,6 +242,15 @@ export interface SiteOption {
   name: string;
 }
 
+/** The site picked in the header, so new records default to where the person is working. App keeps it current. */
+let preferredSite = '';
+export const setPreferredSite = (siteId: string) => {
+  preferredSite = siteId;
+};
+/** The header's site when the person may use it, else their own default site, else the first one. */
+export const defaultSiteId = (sites: SiteOption[], fallback?: string | null) =>
+  sites.find(s => s.siteId === preferredSite)?.siteId ?? sites.find(s => s.siteId === fallback)?.siteId ?? sites[0]?.siteId ?? '';
+
 export function useSites() {
   const [sites, setSites] = useState<SiteOption[]>([]);
   useEffect(() => {

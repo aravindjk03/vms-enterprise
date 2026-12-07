@@ -15,9 +15,16 @@ const CLASSIFICATIONS = ['EXISTING_CUSTOMER', 'PROSPECTIVE_CUSTOMER', 'STRATEGIC
 const PHOTO = ['PROHIBITED', 'RESTRICTED', 'ALLOWED_WITH_ESCORT', 'ALLOWED'];
 
 export { CUSTOMER_LIVE_ROUTES } from '../routes.js';
+import { CustomerVisitsView } from './CustomerVisits.js';
 
 export const CustomerModule: React.FC<{ route: string; user: SessionUser } & RecordRouting> = ({ route, user, ...routing }) =>
-  route === '/customers/representatives' ? <RepresentativesView /> : <AccountsView user={user} {...routing} />;
+  route === '/customers/representatives' ? (
+    <RepresentativesView />
+  ) : route === '/customers/accounts' ? (
+    <AccountsView user={user} {...routing} />
+  ) : (
+    <CustomerVisitsView route={route} user={user} {...routing} />
+  );
 
 interface AccountRow {
   id: string;
