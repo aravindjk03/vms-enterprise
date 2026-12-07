@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Building2, Check, Eye, EyeOff, KeyRound, Leaf, Loader2, Shield, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { colors, radius, shadows, typography } from '@vms/ui/tokens';
-import { ApiError, changePassword, login, verifySecondFactor, type SessionUser } from '../api/client.js';
+import { ApiError, apiUrl, changePassword, login, verifySecondFactor, type SessionUser } from '../api/client.js';
 import type { EnterpriseRole } from '@vms/types';
 import { ForgotPasswordView } from './PasswordReset.js';
+import { passkeyErrorMessage, passkeysSupported, signInWithPasskey } from './Passkeys.js';
 
 /* -------------------------------------------------------------------------------------------------
  * Layout: brand panel + form panel (the brand panel hides on small screens).
@@ -232,14 +233,58 @@ function writeStored(key: string, value: string): void {
  * Live sign-in
  * -----------------------------------------------------------------------------------------------*/
 
+const SSO_ERRORS: Record<string, string> = {
+  NOT_LINKED: 'Your sign-in worked at your company, but no account here matches it. Ask your administrator to add you (with the same e-mail address).',
+  DOMAIN_NOT_ALLOWED: 'Accounts from that e-mail domain cannot sign in here.',
+  ACCOUNT_DISABLED: 'This account is disabled. Ask your administrator.',
+  ACCOUNT_LOCKED: 'This account is locked for a few minutes after too many failed attempts.',
+  CANCELLED: 'Single sign-on was cancelled.',
+  EXPIRED: 'That sign-in took too long or was already used. Please try again.',
+  PROVIDER_UNREACHABLE: 'Your company sign-in service could not be reached. Try again, or sign in with your password.',
+  RATE_LIMITED: 'Too many sign-in attempts. Wait a minute and try again.',
+};
+
+/** #/sso-error/<CODE> is where a failed single sign-on lands; read it once and clear it. */
+function ssoErrorFromHash(): string | null {
+  const m = /^#\/sso-error\/([A-Z_]{2,40})/.exec(window.location.hash);
+  if (!m) return null;
+  window.history.replaceState(null, '', `${window.location.pathname}#/`);
+  return SSO_ERRORS[m[1]] ?? 'Single sign-on did not work. Try again, or sign in with your password.';
+}
+
+/** The organization's single sign-on buttons, looked up once the organization code is typed. */
+function useSsoProviders(tenantCode: string): { id: string; name: string }[] {
+  const [items, setItems] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    const code = tenantCode.trim();
+    if (code.length < 2) {
+      setItems([]);
+      return;
+    }
+    const ctl = new AbortController();
+    const t = window.setTimeout(() => {
+      fetch(apiUrl(`/api/v1/auth/sso/providers?tenant=${encodeURIComponent(code)}`), { signal: ctl.signal, credentials: 'same-origin' })
+        .then(r => (r.ok ? r.json() : { items: [] }))
+        .then((r: { items?: { id: string; name: string }[] }) => setItems(Array.isArray(r.items) ? r.items : []))
+        .catch(() => undefined);
+    }, 350);
+    return () => {
+      ctl.abort();
+      window.clearTimeout(t);
+    };
+  }, [tenantCode]);
+  return items;
+}
+
 export const LoginView: React.FC<{ notice?: string; onSignedIn: (user: SessionUser, password: string) => void }> = ({ notice, onSignedIn }) => {
   const [tenantCode, setTenantCode] = useState(() => readStored('vms.tenant'));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(ssoErrorFromHash);
   const [busy, setBusy] = useState(false);
   const [challenge, setChallenge] = useState<string | null>(null);
   const [forgot, setForgot] = useState(false);
+  const ssoProviders = useSsoProviders(tenantCode);
 
   if (forgot) return <ForgotPasswordView tenantCode={tenantCode} onBack={() => setForgot(false)} />;
   if (challenge) {
@@ -279,6 +324,19 @@ export const LoginView: React.FC<{ notice?: string; onSignedIn: (user: SessionUs
     }
   };
 
+  const passkey = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const user = await signInWithPasskey();
+      if (user) onSignedIn(user, '');
+    } catch (err) {
+      setError(passkeyErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <AuthLayout>
       <Heading title="Sign in" text="Use the organization code and account your administrator gave you." />
@@ -288,6 +346,26 @@ export const LoginView: React.FC<{ notice?: string; onSignedIn: (user: SessionUs
         <TextInput id="username" label="Username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required autoFocus={!!tenantCode} />
         <PasswordInput id="password" label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
         <PrimaryButton busy={busy}>{busy ? 'Signing in…' : 'Sign in'}</PrimaryButton>
+        {passkeysSupported() && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void passkey()}
+            style={{ height: '44px', border: `1px solid ${colors.slate[300]}`, borderRadius: '10px', background: '#fff', color: colors.slate[800], fontSize: '15px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+          >
+            <KeyRound size={17} /> Sign in with a passkey
+          </button>
+        )}
+        {ssoProviders.map(p => (
+          <a
+            key={p.id}
+            href={apiUrl(`/api/v1/auth/sso/${encodeURIComponent(p.id)}/start`)}
+            onClick={() => writeStored('vms.tenant', tenantCode.trim())}
+            style={{ height: '44px', border: `1px solid ${colors.slate[300]}`, borderRadius: '10px', background: '#fff', color: colors.slate[800], fontSize: '15px', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textDecoration: 'none' }}
+          >
+            <Building2 size={17} /> Sign in with {p.name}
+          </a>
+        ))}
         <button type="button" onClick={() => setForgot(true)} style={{ justifySelf: 'start', border: 'none', background: 'none', padding: 0, fontSize: '14px', fontWeight: 600, color: colors.primary[700], cursor: 'pointer' }}>
           Forgot your password?
         </button>

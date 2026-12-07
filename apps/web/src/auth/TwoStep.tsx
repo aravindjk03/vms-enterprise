@@ -6,6 +6,7 @@ import { ApiError, apiRequest, type SessionUser } from '../api/client.js';
 import { Dialog, DialogActions } from '../views/live/admin/common.js';
 import { buttonStyle } from '../views/live/LiveViews.js';
 import { AuthLayout, ErrorBox, Heading, PasswordInput, PrimaryButton, TextInput, inputStyle } from './AuthViews.js';
+import { PasskeysDialog, passkeysSupported } from './Passkeys.js';
 
 /* -------------------------------------------------------------------------------------------------
  * Two-step verification: setup (password → scan → confirm → recovery codes), management, and the
@@ -306,15 +307,36 @@ export const TwoStepDialog: React.FC<{ user: SessionUser; onClose: () => void; o
 };
 
 /** Full page shown when the organization requires two-step verification and the administrator has none yet. */
-export const MfaEnrollmentView: React.FC<{ user: SessionUser; onDone: (user: SessionUser) => void; onSignOut: () => void }> = ({ user, onDone, onSignOut }) => (
-  <AuthLayout>
-    <Heading
-      title="Set up two-step verification"
-      text={`${user.fullName.split(' ')[0]}, your organization requires administrators to confirm each sign-in with a code from their phone. It takes about a minute.`}
-    />
-    <TwoStepSetup onEnabled={onDone} />
-    <button type="button" onClick={onSignOut} style={{ marginTop: '16px', border: 'none', background: 'none', color: colors.slate[600], fontSize: '14px', cursor: 'pointer', padding: 0 }}>
-      Sign out
-    </button>
-  </AuthLayout>
-);
+export const MfaEnrollmentView: React.FC<{ user: SessionUser; onDone: (user: SessionUser) => void; onSignOut: () => void }> = ({ user, onDone, onSignOut }) => {
+  const [passkeys, setPasskeys] = useState(false);
+  const linkStyle: React.CSSProperties = { border: 'none', background: 'none', fontSize: '14px', cursor: 'pointer', padding: 0 };
+  return (
+    <AuthLayout>
+      <Heading
+        title="Set up two-step verification"
+        text={`${user.fullName.split(' ')[0]}, your organization requires administrators to confirm each sign-in with a code from their phone, or to use a passkey. It takes about a minute.`}
+      />
+      <TwoStepSetup onEnabled={onDone} />
+      <div style={{ display: 'flex', gap: '20px', marginTop: '16px', flexWrap: 'wrap' }}>
+        {passkeysSupported() && (
+          <button type="button" onClick={() => setPasskeys(true)} style={{ ...linkStyle, color: colors.primary[700], fontWeight: 600 }}>
+            Use a passkey instead
+          </button>
+        )}
+        <button type="button" onClick={onSignOut} style={{ ...linkStyle, color: colors.slate[600] }}>
+          Sign out
+        </button>
+      </div>
+      {passkeys && (
+        <PasskeysDialog
+          onClose={() => setPasskeys(false)}
+          onChanged={() =>
+            void apiRequest<SessionUser>('/api/v1/auth/me').then(me => {
+              if (!me.mfaEnrollmentRequired) onDone(me);
+            })
+          }
+        />
+      )}
+    </AuthLayout>
+  );
+};

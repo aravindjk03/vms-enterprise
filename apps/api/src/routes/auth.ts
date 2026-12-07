@@ -21,6 +21,8 @@ import {
 } from '../security/totp.js';
 import { queueMessage } from '../notifications/index.js';
 import { publicBaseUrl } from '../util/publicUrl.js';
+import { registerPasskeyRoutes } from './passkeys.js';
+import { registerSsoRoutes } from './sso.js';
 
 const REFRESH_COOKIE = 'vms_rt';
 const SESSION_HINT_COOKIE = 'vms_session';
@@ -730,4 +732,7 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: RouteContext
       return { revoked: rowCount ?? 0 };
     })
   );
+
+  await registerPasskeyRoutes(app, ctx, { requireCurrentPassword, completeLogin });
+  await registerSsoRoutes(app, ctx, { completeLogin });
 }

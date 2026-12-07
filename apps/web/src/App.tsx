@@ -86,6 +86,7 @@ import { UsersView } from './views/live/admin/UsersView.js';
 import { RolesView } from './views/live/admin/RolesView.js';
 import { SecurityView } from './views/live/admin/SecurityView.js';
 import { NotificationsView } from './views/live/admin/NotificationsView.js';
+import { SsoView } from './views/live/admin/SsoView.js';
 import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
 import { FRONT_LINE_ROLES, screenInScope, seesPreviewScreens } from './views/live/roleScope.js';
@@ -205,6 +206,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
     { route: '/admin/roles', label: 'Roles & permissions', anyOf: ['USER_MANAGE'] },
     { route: '/admin/security', label: 'Sign-in security', anyOf: ['USER_MANAGE'] },
     { route: '/admin/notifications', label: 'Notifications', anyOf: ['USER_MANAGE'] },
+    { route: '/admin/sso', label: 'Single sign-on', anyOf: ['USER_MANAGE'] },
     { route: '/admin/audit', label: 'Audit log', anyOf: ['AUDIT_LOG_READ'] },
   ],
 };
@@ -783,6 +785,7 @@ export const App: React.FC<AppProps> = ({
     if (activeRoute === '/admin/roles') return <RolesView />;
     if (activeRoute === '/admin/security') return <SecurityView onSetUpTwoStep={session?.onTwoStep} />;
     if (activeRoute === '/admin/notifications' && session?.user.permissions.includes('USER_MANAGE')) return <NotificationsView />;
+    if (activeRoute === '/admin/sso' && session?.user.permissions.includes('USER_MANAGE')) return <SsoView />;
     if (activeRoute.startsWith('/services')) {
       return <ServiceModule route={activeRoute} user={user} navigate={setActiveRoute} />;
     }

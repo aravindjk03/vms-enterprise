@@ -121,3 +121,46 @@ export function verifyMfaChallenge(token: string, secret: string): MfaChallengeC
   if (typeof claims.sub !== 'string' || typeof claims.tid !== 'string') return null;
   return claims;
 }
+
+/**
+ * Short-lived signed tokens for multi-step sign-ins that have no server session yet (passkey
+ * challenges, single sign-on state). `typ` separates the uses: a token minted for one purpose never
+ * verifies as another. Single use is enforced by the caller (auth_consume_challenge).
+ */
+export interface SignedPurposeClaims {
+  typ: string;
+  exp: number;
+  jti: string;
+  [key: string]: unknown;
+}
+
+const PURPOSE_HEADER = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'VMS' })).toString('base64url');
+
+export function issuePurposeToken(typ: string, data: Record<string, unknown>, secret: string, ttlSeconds: number): { token: string; claims: SignedPurposeClaims } {
+  const claims: SignedPurposeClaims = { ...data, typ, iss: ISSUER, exp: Math.floor(Date.now() / 1000) + ttlSeconds, jti: randomBytes(18).toString('base64url') };
+  const body = `${PURPOSE_HEADER}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}`;
+  return { token: `${body}.${sign(body, `purpose:${secret}`)}`, claims };
+}
+
+export function verifyPurposeToken(typ: string, token: unknown, secret: string): SignedPurposeClaims | null {
+  if (typeof token !== 'string' || token.length > 4096) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== PURPOSE_HEADER) return null;
+  const expected = Buffer.from(sign(`${parts[0]}.${parts[1]}`, `purpose:${secret}`));
+  const presented = Buffer.from(parts[2]);
+  if (expected.length !== presented.length || !timingSafeEqual(expected, presented)) return null;
+  let claims: SignedPurposeClaims;
+  try {
+    claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!claims || claims.typ !== typ || claims.iss !== ISSUER || typeof claims.jti !== 'string') return null;
+  if (typeof claims.exp !== 'number' || claims.exp <= Math.floor(Date.now() / 1000)) return null;
+  return claims;
+}
+
+/** Hash used to record a token's single use. */
+export function purposeTokenHash(claims: SignedPurposeClaims): string {
+  return createHash('sha256').update(`${claims.typ}:${claims.jti}`).digest('hex');
+}

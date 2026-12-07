@@ -285,6 +285,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: RouteContex
       const policy = await tx.query<{ required: boolean }>('SELECT require_mfa_for_admins AS required FROM tenant_security_settings WHERE tenant_id = $1', [
         user.tenantId,
       ]);
+      const passkeys = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM user_passkeys WHERE user_id = $1', [target.user_id]);
       const c = cred.rows[0];
       return {
         id: target.user_id,
@@ -305,6 +306,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: RouteContex
         mfaEnabled: !!mfa.rows[0]?.enabled_at,
         mfaEnabledAt: mfa.rows[0]?.enabled_at ?? null,
         recoveryCodesLeft: mfa.rows[0]?.enabled_at ? mfa.rows[0].codes : 0,
+        passkeys: passkeys.rows[0].n,
         mfaRequiredByPolicy: policy.rows[0]?.required === true && isAdministrator(effectiveRoles(target.roles)),
         canManage: canManage(user, target),
         isSelf: target.user_id === user.userId,
@@ -493,7 +495,9 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: RouteContex
       const target = await loadTarget(tx, (request.params as { id: string }).id, true);
       requireManage(user, target);
       const removed = await tx.query('DELETE FROM user_mfa WHERE user_id = $1', [target.user_id]);
-      if (!removed.rowCount) throw new HttpError(409, 'MFA_NOT_ENABLED', 'This user has not set up two-step verification.');
+      // Passkeys live on the same lost device, so they go too.
+      const passkeys = await tx.query('DELETE FROM user_passkeys WHERE user_id = $1', [target.user_id]);
+      if (!removed.rowCount && !passkeys.rowCount) throw new HttpError(409, 'MFA_NOT_ENABLED', 'This user has not set up two-step verification or passkeys.');
       await revokeSessions(tx, target.user_id);
       await audit(tx, user, request.id, 'USER_MFA_RESET', target.user_id, { reason });
       return { id: target.user_id };

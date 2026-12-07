@@ -8,6 +8,8 @@ import type { EnterpriseRole } from '@vms/types';
 
 const VITE_ENV = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
 const API_BASE: string = VITE_ENV['VITE_API_BASE_URL'] ?? '';
+/** Absolute address of an API path (the API can live on another origin via VITE_API_BASE_URL). */
+export const apiUrl = (path: string): string => `${API_BASE}${path}`;
 /** Static demo builds (GitHub Pages, hosted previews) set VITE_DEMO_MODE=true and never look for an API. */
 const DEMO_BUILD = VITE_ENV['VITE_DEMO_MODE'] === 'true';
 

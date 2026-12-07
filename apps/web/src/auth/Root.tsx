@@ -20,6 +20,7 @@ import { MfaEnrollmentView, TwoStepDialog } from './TwoStep.js';
 import { SessionsDialog } from './Sessions.js';
 import { ResetPasswordView } from './PasswordReset.js';
 import { NotificationPrefsDialog } from './NotificationPrefs.js';
+import { PasskeysDialog } from './Passkeys.js';
 
 type Mode =
   | { kind: 'probing' }
@@ -248,7 +249,7 @@ const ConsoleRoot: React.FC = () => {
           user={mode.user}
           onDone={user => {
             setMode(landing(user));
-            showToast('Two-step verification is on.');
+            showToast('Two-step sign-in is set up.');
           }}
           onSignOut={signOut}
         />
@@ -267,6 +268,7 @@ const ConsoleRoot: React.FC = () => {
           onTwoStep: () => setDialog('two-step'),
           onDevices: () => setDialog('devices'),
           onNotifications: () => setDialog('notifications'),
+          onPasskeys: () => setDialog('passkeys'),
         }}
       />
       {dialog === 'two-step' && (
@@ -284,6 +286,12 @@ const ConsoleRoot: React.FC = () => {
         <SessionsDialog
           onClose={() => setDialog(null)}
           onSignedOutOthers={count => showToast(count === 1 ? 'Signed out 1 other device.' : `Signed out ${count} other devices.`)}
+        />
+      )}
+      {dialog === 'passkeys' && (
+        <PasskeysDialog
+          onClose={() => setDialog(null)}
+          onChanged={note => showToast(note)}
         />
       )}
       {dialog === 'notifications' && (

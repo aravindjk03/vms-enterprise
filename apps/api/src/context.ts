@@ -66,10 +66,12 @@ export async function loadUserContext(tx: Tx, userId: string, sessionId: string)
     must_change_password: boolean | null;
     mfa_enabled: boolean;
     require_mfa_for_admins: boolean | null;
+    has_passkey: boolean;
   }>(
     `SELECT u.user_id, u.tenant_id, u.organization_id, u.username::text, u.full_name, u.email::text, u.status, u.is_active,
             c.must_change_password, o.name AS organization_name,
-            (m.enabled_at IS NOT NULL) AS mfa_enabled, s.require_mfa_for_admins
+            (m.enabled_at IS NOT NULL) AS mfa_enabled, s.require_mfa_for_admins,
+            EXISTS (SELECT 1 FROM user_passkeys pk WHERE pk.user_id = u.user_id) AS has_passkey
        FROM users u
        LEFT JOIN user_credentials c ON c.user_id = u.user_id
        LEFT JOIN organizations o ON o.organization_id = u.organization_id
@@ -106,7 +108,8 @@ export async function loadUserContext(tx: Tx, userId: string, sessionId: string)
     organizationName: user.organization_name ?? '',
     mustChangePassword: user.must_change_password === true,
     mfaEnabled: user.mfa_enabled,
-    mfaEnrollmentRequired: user.require_mfa_for_admins === true && !user.mfa_enabled && isAdministrator(roles.length ? roles : ['HOST']),
+    // A passkey (device + screen lock) satisfies the two-step policy on its own.
+    mfaEnrollmentRequired: user.require_mfa_for_admins === true && !user.mfa_enabled && !user.has_passkey && isAdministrator(roles.length ? roles : ['HOST']),
     // Users without any role get the least-privileged baseline.
     role: roles[0] ?? 'HOST',
     roles: roles.slice(1),
