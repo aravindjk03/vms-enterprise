@@ -68,6 +68,11 @@ function viewerTimeZone(): string {
 }
 
 function describeGateEvent(e: GateEvent): Pick<OpsFeedItem, 'tone' | 'symbol'> & { verb: string } {
+  if (e.domain === 'MATERIAL') {
+    if (e.result === 'DENIED') return { tone: 'bad', symbol: '✕', verb: 'truck rejected at the gate' };
+    if (e.result === 'HELD') return { tone: 'neutral', symbol: '⏸', verb: 'truck waitlisted outside' };
+    return { tone: 'good', symbol: /EXIT/.test(e.eventType) ? '←' : '→', verb: /EXIT/.test(e.eventType) ? 'material let out' : 'material let in' };
+  }
   if (e.result === 'DENIED') return { tone: 'bad', symbol: '✕', verb: 'refused entry' };
   if (/OUT|EXIT/.test(e.eventType)) return { tone: 'neutral', symbol: '←', verb: 'left' };
   return { tone: 'good', symbol: '→', verb: 'entered' };
@@ -132,7 +137,7 @@ export const SiteActivity: React.FC<{
     return {
       id: e.id,
       title: `${who} ${d.verb}`,
-      detail: [e.gateName, sites.length > 1 ? e.siteName : null, e.result === 'DENIED' ? e.reason : null].filter(Boolean).join(' · '),
+      detail: [e.gateName, sites.length > 1 ? e.siteName : null, e.result === 'DENIED' || e.result === 'HELD' ? e.reason : null].filter(Boolean).join(' · '),
       when: relativeTime(e.timestamp),
       tone: d.tone,
       symbol: d.symbol,

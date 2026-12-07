@@ -82,7 +82,7 @@ describe('API + PostgreSQL integration', { skip: !ADMIN_URL && 'INTEGRATION_DATA
         VALUES ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b3', 'rival.admin', 'admin@rival.test', 'Rival Admin');`);
     // New tenants receive the full role catalog automatically (migration 009).
     const rivalRoles = await owner.query("SELECT count(*)::int AS n FROM roles WHERE tenant_id = '00000000-0000-0000-0000-0000000000b2'");
-    assert.equal(rivalRoles.rows[0].n, 19);
+    assert.equal(rivalRoles.rows[0].n, 18); // GATE_OPERATOR was retired (merged into SECURITY_GUARD)
     await setUserPassword(owner, 'RIVAL-CO', 'rival.admin', PASSWORDS.rival, 'SUPER_ADMIN');
 
     config.databaseUrl = withDatabase(ADMIN_URL!, dbName, appUser, appPassword);

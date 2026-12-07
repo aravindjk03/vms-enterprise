@@ -28,7 +28,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, ctx: RouteC
       const q = Paging.extend({
         siteId: Uuid.optional(),
         gateId: Uuid.optional(),
-        result: z.enum(['GRANTED', 'DENIED']).optional(),
+        result: z.enum(['GRANTED', 'DENIED', 'HELD']).optional(),
         domain: z.enum(['VISITOR', 'CONTRACTOR', 'SERVICE', 'MATERIAL', 'VEHICLE']).optional(),
         from: z.string().datetime({ offset: true }).optional(),
       }).parse(request.query);
@@ -44,8 +44,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, ctx: RouteC
          SELECT page.event_id AS "id", page.event_timestamp AS "timestamp", page.event_type AS "eventType", page.result,
                 page.reason, page.source_domain AS "domain", page.source_transaction_id AS "sourceId",
                 g.name AS "gateName", s.name AS "siteName", u.full_name AS "operatorName",
-                coalesce(vp.display_name, wp.display_name) AS "subjectName",
-                coalesce(v.reference_number, cw.badge_number) AS "subjectRef",
+                coalesce(vp.display_name, wp.display_name, me.supplier_name) AS "subjectName",
+                coalesce(v.reference_number, cw.badge_number, me.reference_number) AS "subjectRef",
                 page.total AS "total"
            FROM page
            JOIN gates g ON g.gate_id = page.gate_id
@@ -55,6 +55,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, ctx: RouteC
            LEFT JOIN persons vp ON vp.person_id = v.person_id
            LEFT JOIN contractor_workers cw ON page.source_domain = 'CONTRACTOR' AND cw.contractor_worker_id::text = page.source_transaction_id
            LEFT JOIN persons wp ON wp.person_id = cw.person_id
+           LEFT JOIN material_gate_entries me ON page.source_domain = 'MATERIAL' AND me.entry_id::text = page.source_transaction_id
           ORDER BY page.event_timestamp DESC`,
         [...params, q.limit, q.offset]
       );

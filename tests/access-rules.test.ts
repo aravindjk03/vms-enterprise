@@ -1,13 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canAssignRole, canManageUserWithRoles, ROLE_PERMISSIONS, evaluateAccess } from '../packages/permissions/src/index.js';
+import { canAssignRole, canManageUserWithRoles, ROLE_PERMISSIONS, RETIRED_ROLES, evaluateAccess } from '../packages/permissions/src/index.js';
 import type { EnterpriseRole } from '../packages/types/src/index.js';
 
-const ALL = Object.keys(ROLE_PERMISSIONS) as EnterpriseRole[];
+// Retired roles stay in the catalog (old sessions keep working) but can no longer be granted.
+const ALL = (Object.keys(ROLE_PERMISSIONS) as EnterpriseRole[]).filter(r => !RETIRED_ROLES.includes(r));
 
 test('role assignment cannot escalate privileges', async t => {
   await t.test('super admins grant every role', () => {
     assert.ok(ALL.every(r => canAssignRole(['SUPER_ADMIN'], r)));
+  });
+
+  await t.test('retired duplicate roles cannot be granted, and keep exactly the role they were merged into', () => {
+    assert.deepEqual(RETIRED_ROLES, ['GATE_OPERATOR']);
+    assert.equal(canAssignRole(['SUPER_ADMIN'], 'GATE_OPERATOR'), false);
+    assert.deepEqual(ROLE_PERMISSIONS.GATE_OPERATOR, ROLE_PERMISSIONS.SECURITY_GUARD);
+    // HR and LEGAL_USER are no longer copies of HR_MANAGER and LEGAL.
+    assert.notDeepEqual([...ROLE_PERMISSIONS.HR].sort(), [...ROLE_PERMISSIONS.HR_MANAGER].sort());
+    assert.notDeepEqual([...ROLE_PERMISSIONS.LEGAL_USER].sort(), [...ROLE_PERMISSIONS.LEGAL].sort());
+    // Only administrators may change the material gate checklist and seals; gate staff only answer it.
+    for (const r of ['SECURITY_GUARD', 'RECEPTIONIST', 'HR', 'HR_MANAGER'] as EnterpriseRole[]) assert.ok(!ROLE_PERMISSIONS[r].includes('material.configure'), r);
+    assert.ok(ROLE_PERMISSIONS.SECURITY_GUARD.includes('material.gate_entry'));
   });
 
   await t.test('organization admins grant every role except super admin', () => {
@@ -19,7 +32,7 @@ test('role assignment cannot escalate privileges', async t => {
     for (const r of ['SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'IT_ADMIN'] as EnterpriseRole[]) {
       assert.equal(canAssignRole(['SITE_ADMIN'], r), false, r);
     }
-    for (const r of ['HOST', 'RECEPTIONIST', 'SECURITY_GUARD', 'GATE_OPERATOR', 'SERVICE_MANAGER'] as EnterpriseRole[]) {
+    for (const r of ['HOST', 'RECEPTIONIST', 'SECURITY_GUARD', 'SERVICE_MANAGER'] as EnterpriseRole[]) {
       assert.equal(canAssignRole(['SITE_ADMIN'], r), true, r);
     }
     // Every role a site admin may grant carries only permissions the site admin already holds.

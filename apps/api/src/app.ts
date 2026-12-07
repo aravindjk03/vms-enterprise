@@ -14,6 +14,7 @@ import { verifyAccessToken, type AccessTokenClaims } from './security/tokens.js'
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerGateRoutes } from './routes/gate.js';
+import { registerMaterialRoutes } from './routes/material/index.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDomainRoutes } from './routes/domain.js';
 import { registerContractorRoutes } from './routes/contractor.js';
@@ -46,7 +47,7 @@ const WEB_CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "connect-src 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
@@ -225,6 +226,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerOperationsRoutes(app, ctx);
   await registerAnalyticsRoutes(app, ctx);
   await registerGateRoutes(app, ctx);
+  await registerMaterialRoutes(app, ctx);
 
   app.all('/api/*', async (_request: FastifyRequest) => {
     throw new HttpError(404, 'NOT_FOUND', 'Endpoint not found.');

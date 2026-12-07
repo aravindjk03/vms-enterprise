@@ -21,6 +21,8 @@ export const FRONT_LINE_ROLES = ['SECURITY_GUARD', 'GATE_OPERATOR', 'RECEPTIONIS
 export const FRONT_LINE_ROUTES = new Set([
   '/dashboard',
   '/gate/check-in',
+  '/materials/gate',
+  '/materials',
   '/gate',
   '/gate/activity',
   '/emergency',

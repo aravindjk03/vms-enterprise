@@ -136,7 +136,7 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
     'customer.read', 'customer.create', 'customer.approve', 'customer.export', 'customer_accounts.export', 'customer_visits.export',
     'contractor.read', 'contractor.create', 'contractor.approve', 'contractor.manage_compliance',
     'service.read', 'service.create', 'service.approve',
-    'material.read', 'material.create', 'material.approve', 'material.gate_entry',
+    'material.read', 'material.create', 'material.approve', 'material.gate_entry', 'material.configure',
     'vehicle.read', 'vehicle.manage',
     'document.read', 'document.upload', 'document.verify', 'document.delete',
     'gate.read', 'gate.entry', 'gate.exit', 'gate.override', 'gate.actuate',
@@ -165,7 +165,7 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
     'visitor.read', 'visitor.create', 'visitor.update', 'visitor.approve',
     'customer.read', 'customer.create', 'customer.approve',
     'contractor.read', 'contractor.create',
-    'material.read', 'material.create',
+    'material.read', 'material.create', 'material.configure',
     'gate.read',
     'audit.read',
     'admin.users', 'admin.roles',
@@ -190,7 +190,7 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
     'customer.read', 'customer.create', 'customer.approve',
     'contractor.read', 'contractor.create',
     'service.read', 'service.create',
-    'material.read', 'material.create', 'material.approve', 'material.gate_entry',
+    'material.read', 'material.create', 'material.approve', 'material.gate_entry', 'material.configure',
     'vehicle.read', 'vehicle.manage',
     'gate.read', 'gate.entry', 'gate.exit', 'gate.actuate', 'gate.override',
     'document.read', 'document.upload', 'document.verify',
@@ -243,25 +243,10 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
     'document.read',
     'SERVICE_ARRIVAL_RECORD',
   ],
-  GATE_OPERATOR: [
-    'VISITOR_READ',
-    'CUSTOMER_READ',
-    'CONTRACTOR_READ',
-    'CONTRACTOR_GATE_CHECKIN',
-    'SERVICE_READ',
-    'MATERIAL_READ',
-    'VEHICLE_READ', 'VEHICLE_WRITE',
-    'GATE_ACTUATE', 'GATE_VIEW',
-    'DOCUMENT_READ_STANDARD',
-    'visitor.read', 'visitor.checkin', 'visitor.checkout',
-    'customer.read',
-    'contractor.read',
-    'material.read', 'material.gate_entry',
-    'vehicle.read', 'vehicle.manage',
-    'gate.read', 'gate.entry', 'gate.exit', 'gate.actuate',
-    'document.read',
-    'SERVICE_READ', 'SERVICE_ARRIVAL_RECORD',
-  ],
+  // Retired: Gate operator had exactly the Security guard's permissions. Existing holders were moved to
+  // SECURITY_GUARD (migration 013) and the role can no longer be assigned; the entry stays so an old token or
+  // record that still names it keeps working with the same rights.
+  GATE_OPERATOR: [], // filled in below: the same list as SECURITY_GUARD
   RECEPTIONIST: [
     'VISITOR_READ', 'VISITOR_WRITE',
     'CUSTOMER_READ',
@@ -296,11 +281,12 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
     'esg.activity.read',
     'SERVICE_READ', 'SERVICE_PREREQ_VERIFY',
   ],
+  // HR officer keeps records; approvals are the HR manager's.
   HR: [
-    'VISITOR_READ', 'VISITOR_WRITE', 'VISITOR_APPROVE',
+    'VISITOR_READ', 'VISITOR_WRITE',
     'CONTRACTOR_READ',
     'DOCUMENT_READ_STANDARD',
-    'visitor.read', 'visitor.create', 'visitor.approve',
+    'visitor.read', 'visitor.create',
     'contractor.read',
     'document.read',
   ],
@@ -308,9 +294,11 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
     'VISITOR_READ', 'VISITOR_WRITE', 'VISITOR_APPROVE',
     'CONTRACTOR_READ',
     'DOCUMENT_READ_STANDARD',
-    'visitor.read', 'visitor.create', 'visitor.approve',
+    'APPROVAL_READ', 'APPROVAL_ACTION',
+    'visitor.read', 'visitor.create', 'visitor.approve', 'visitor.reject',
     'contractor.read',
     'document.read',
+    'approval.read', 'approval.action',
   ],
   LEGAL: [
     'CUSTOMER_READ',
@@ -322,15 +310,14 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
     'document.read', 'document.verify',
     'audit.read',
   ],
+  // Legal user reads documents only; verifying documents and the audit trail are Legal counsel's.
   LEGAL_USER: [
     'CUSTOMER_READ',
     'CONTRACTOR_READ',
     'DOCUMENT_READ_STANDARD',
-    'AUDIT_LOG_READ',
     'customer.read',
     'contractor.read',
-    'document.read', 'document.verify',
-    'audit.read',
+    'document.read',
   ],
   ESG_MANAGER: [
     'ESG_ACTIVITY_READ',
@@ -405,6 +392,11 @@ export const ROLE_PERMISSIONS: Record<EnterpriseRole, PermissionAction[]> = {
   ],
 };
 
+ROLE_PERMISSIONS.GATE_OPERATOR = ROLE_PERMISSIONS.SECURITY_GUARD;
+
+/** Roles kept only for existing records: they cannot be granted to anyone any more. */
+export const RETIRED_ROLES: EnterpriseRole[] = ['GATE_OPERATOR'];
+
 export interface ResourceContext {
   tenantId: string;
   organizationId?: string;
@@ -453,6 +445,7 @@ export function permissionsOfRoles(roles: EnterpriseRole[]): PermissionAction[] 
  *   and never the tenant-wide or IT administration roles.
  */
 export function canAssignRole(actorRoles: EnterpriseRole[], role: EnterpriseRole): boolean {
+  if (RETIRED_ROLES.includes(role)) return false;
   if (actorRoles.includes('SUPER_ADMIN')) return true;
   if (role === 'SUPER_ADMIN') return false;
   if (actorRoles.includes('ORGANIZATION_ADMIN')) return true;
@@ -463,7 +456,8 @@ export function canAssignRole(actorRoles: EnterpriseRole[], role: EnterpriseRole
 
 /** An administrator manages another user only when they could have granted every role that user holds. */
 export function canManageUserWithRoles(actorRoles: EnterpriseRole[], targetRoles: EnterpriseRole[]): boolean {
-  return targetRoles.every(r => canAssignRole(actorRoles, r));
+  // A retired role grants nothing beyond the role it was merged into, so it does not block management.
+  return targetRoles.filter(r => !RETIRED_ROLES.includes(r)).every(r => canAssignRole(actorRoles, r));
 }
 
 export function hasPermissionMatch(

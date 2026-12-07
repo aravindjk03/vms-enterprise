@@ -89,7 +89,7 @@ import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
 import { FRONT_LINE_ROLES, screenInScope, seesPreviewScreens } from './views/live/roleScope.js';
 import { apiRequest, type SessionUser } from './api/client.js';
-import { CONTRACTOR_LIVE_ROUTES, CUSTOMER_LIVE_ROUTES } from './views/live/routes.js';
+import { CONTRACTOR_LIVE_ROUTES, CUSTOMER_LIVE_ROUTES, MATERIAL_LIVE_ROUTES } from './views/live/routes.js';
 import { AppShell, menuIcons, type ShellMenuAction, type ShellNavGroup, type ShellNavItem } from './shell/AppShell.js';
 import { SiteSwitcher } from './shell/SiteSwitcher.js';
 
@@ -111,6 +111,7 @@ const CustomerManagementView = lazyNamed(() => import('./views/customer/Customer
 const ContractorManagementView = lazyNamed(() => import('./views/contractor/ContractorManagementView.js'), 'ContractorManagementView');
 const ContractorModule = lazyNamed(() => import('./views/live/contractor/ContractorModule.js'), 'ContractorModule');
 const CustomerModule = lazyNamed(() => import('./views/live/customer/CustomerModule.js'), 'CustomerModule');
+const MaterialModule = lazyNamed(() => import('./views/live/material/MaterialModule.js'), 'MaterialModule');
 const EsgLedgerView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'EsgLedgerView');
 const GateActivityView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'GateActivityView');
 const GateDeskView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'GateDeskView');
@@ -187,6 +188,12 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
     { route: '/gate/check-in', label: 'Check in / out', anyOf: ['visitor.checkin', 'CONTRACTOR_GATE_CHECKIN'] },
     { route: '/gate', label: 'Gate Desk', anyOf: ['GATE_VIEW'] },
     { route: '/gate/activity', label: 'Gate Activity Log', anyOf: ['GATE_VIEW'] },
+  ],
+  materials: [
+    { route: '/materials/gate', label: 'Material gate', anyOf: ['material.gate_entry'] },
+    { route: '/materials', label: 'Material register', anyOf: ['material.read', 'material.gate_entry'] },
+    { route: '/materials/expected', label: 'Expected deliveries', anyOf: ['material.create', 'material.read'] },
+    { route: '/materials/settings', label: 'Material settings', anyOf: ['material.configure'] },
   ],
   emergency: [{ route: '/emergency', label: 'Muster & Occupancy', anyOf: ['GATE_VIEW', 'emergency.read'] }],
   esg: [{ route: '/esg', label: 'GHG Activity Ledger', anyOf: ['ESG_ACTIVITY_READ'] }],
@@ -788,6 +795,8 @@ export const App: React.FC<AppProps> = ({
       Object.values(LIVE_NAV).some(items => items.some(i => i.route === route && (i.anyOf.length === 0 || i.anyOf.some(p => user.permissions.includes(p)))));
     if (CONTRACTOR_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
       return <ContractorModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
+    if (MATERIAL_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
+      return <MaterialModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     if (CUSTOMER_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
       return <CustomerModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     const canOpen = (path: string) => allowedRoutes.has(splitRecordRoute(path).route);

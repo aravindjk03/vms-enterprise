@@ -581,6 +581,7 @@ export type PermissionKey =
   | 'material.create'
   | 'material.approve'
   | 'material.gate_entry'
+  | 'material.configure'
   | 'vehicle.read'
   | 'vehicle.manage'
   | 'document.read'

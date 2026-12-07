@@ -158,14 +158,30 @@ refused after the visit window or more than 12 hours early; a flaky approval-eng
   403/500 response and no console error; 1,347 attempts to open screens outside a role's menu were all refused; the
   action buttons on visitor, contractor, customer, service, ESG and gate screens match each role's permissions.
 
+## Added: material gate entry and duplicate-role clean-up (migration 013)
+
+* **Duplicate roles**: GATE_OPERATOR had the same permissions as SECURITY_GUARD — holders moved to SECURITY_GUARD,
+  role retired (not grantable; an old token still maps to guard permissions). HR no longer approves visitors (HR equalled
+  HR_MANAGER); LEGAL_USER no longer verifies documents or reads the audit log (it equalled LEGAL). 18 roles per tenant.
+* **Material gate** (`apps/api/src/routes/material/`, `apps/web/src/views/live/material/`): guard screen with expected
+  deliveries, live PO / invoice checks, administrator-owned versioned checklist (`material.configure`), load photo,
+  APPROVED / WAITLIST / REJECTED decided by the guard, waiting-outside queue with waiting time, returnables with due
+  dates, register with integrity banner, settings (checklist, two seals, chain check), public verification page.
+* **Tamper evidence**: append-only tables (trigger + SELECT/INSERT-only grants), per-tenant SHA-256 hash chain,
+  Ed25519 signature (`MATERIAL_SIGNING_SECRET`), PDF stored once with its SHA-256, verification by random 12-character
+  code or by file fingerprint through SECURITY DEFINER lookups. Verified: the app role cannot UPDATE/DELETE; an owner
+  editing a row behind the API's back is reported by the record, the chain check and the public page.
+* Browser fix found while testing: the content security policy blocked `blob:` images, so load photos never attached;
+  `img-src` now allows `blob:`.
+
 ## Verification (run on Node 22.22, PostgreSQL 16.15)
 
 | Check | Result |
 |---|---|
 | `npx tsc --noEmit` | 0 errors (also from a clean clone of the branch) |
-| `npm test` | 343 / 343 pass |
-| `npm run test:integration` | 55 / 55 pass (below) |
-| Migrations | fresh database: 12 applied, 19 roles per tenant; re-run: no-op |
+| `npm test` | 344 / 344 pass |
+| `npm run test:integration` | 60 / 60 pass (below; 5 material gate scenarios added) |
+| Migrations | fresh database: 13 applied, 18 roles per tenant; re-run: no-op |
 | `npm run build:web` | builds with no size warnings; main script 378 kB (92 kB gzip) + React 219 kB + vendor 53 kB, screens loaded on demand |
 | `npm audit` and `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 | Screen sweep | live: 281 screen visits per width for admin, service manager, EHS lead, guard and host at 390 and 1440 px; no horizontal overflow, no menu item blocked, no console or page errors. Demo: 7 demo accounts signed in, menus checked against their roles |
@@ -189,13 +205,15 @@ correction chains, recurrence, analytics, provider site scoping, request/schedul
 
 * **CI on GitHub** has not run: GitHub refuses to start Actions jobs on this account ("account is locked due to a billing
   issue"). The Docker image build therefore has not been verified (no Docker daemon in the development container).
-* **Preview modules** (material, vehicle, transport, access, documents, safety, analytics, AI copilot, master data,
+* **Preview modules** (vehicle, transport, access, documents, safety, analytics, AI copilot, master data,
   workflow and rules builders, delegated/overdue task views) still show sample data. They are labelled, but they are not product features yet.
 * **Integrations** that do not exist yet: safety/permit, gate hardware and access control, notification delivery,
   document upload, an AI model. The UI and API say so where they appear.
 * **Single sign-on** (SAML/OIDC) and security keys (WebAuthn/passkeys) are not built; accounts use passwords plus
   optional (or policy-required) authenticator-app codes. Self-service password reset by email is not built either (no
   mail delivery); administrators issue temporary passwords instead.
+* **`PUBLIC_BASE_URL`** should be set in production so the QR code on stamped material documents always carries the
+  real address (without it the request's host is used). **`MATERIAL_SIGNING_SECRET`** should be set and kept stable.
 * **`MFA_ENCRYPTION_KEY`** should be set in production; without it the key is derived from `JWT_SECRET`, and rotating
   that secret would require everyone to set up two-step verification again (the server logs a warning at start-up).
 * **Not tested**: load and performance, an accessibility audit (keyboard, screen readers, contrast), browsers other than

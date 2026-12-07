@@ -106,9 +106,9 @@ describe('Access administration (API + PostgreSQL)', { skip: !ADMIN_URL && 'INTE
   });
 
   it('changes roles and sites, resets passwords and unlocks accounts, with an audit trail', async () => {
-    const created = await siteAdmin.post('/api/v1/admin/users', { username: 'gate.night', fullName: 'Night Gate', email: 'gate.night@example.test', roles: ['GATE_OPERATOR'], siteIds: [DETROIT] });
+    const created = await siteAdmin.post('/api/v1/admin/users', { username: 'gate.night', fullName: 'Night Gate', email: 'gate.night@example.test', roles: ['RECEPTIONIST'], siteIds: [DETROIT] });
     const { id, temporaryPassword } = created.json();
-    assert.equal((await siteAdmin.put(`/api/v1/admin/users/${id}/roles`, { roles: ['GATE_OPERATOR', 'SECURITY_GUARD'], reason: 'Covers patrols' })).statusCode, 200);
+    assert.equal((await siteAdmin.put(`/api/v1/admin/users/${id}/roles`, { roles: ['RECEPTIONIST', 'SECURITY_GUARD'], reason: 'Covers patrols' })).statusCode, 200);
     assert.equal((await siteAdmin.put(`/api/v1/admin/users/${id}/roles`, { roles: ['SECURITY_MANAGER'], reason: 'Not allowed' })).statusCode, 403);
     assert.equal((await siteAdmin.put(`/api/v1/admin/users/${id}/sites`, { siteIds: [DETROIT, CHENNAI], reason: 'Not my site' })).statusCode, 403);
     assert.equal((await superAdmin.put(`/api/v1/admin/users/${id}/sites`, { siteIds: [DETROIT, CHENNAI], defaultSiteId: CHENNAI, reason: 'Covers both plants' })).statusCode, 200);

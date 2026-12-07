@@ -233,3 +233,21 @@ export async function apiRequest<T>(
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+/** Fetches a file (PDF, image) from the API with the session's credentials. */
+export async function apiBlob(path: string): Promise<Blob> {
+  if (demoBackend) throw new ApiError(404, 'NOT_FOUND', 'Files are not available in the demo.');
+  const send = () =>
+    fetch(`${API_BASE}${path}`, { credentials: 'same-origin', headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+  let res = await send();
+  if (res.status === 401) {
+    const user = await refreshSession();
+    if (!user) {
+      onSessionLost?.();
+      throw new ApiError(401, 'UNAUTHENTICATED', 'Your session has ended. Please sign in again.');
+    }
+    res = await send();
+  }
+  if (!res.ok) throw await parseError(res);
+  return res.blob();
+}

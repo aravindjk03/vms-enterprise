@@ -248,7 +248,7 @@ interface GateEventRow {
 
 const gateColumns: ColumnDef<GateEventRow>[] = [
   { key: 'timestamp', header: 'Time', render: r => when(r.timestamp) },
-  { key: 'subject', header: 'Person', wrap: true, minWidth: '180px', render: r => (r.subjectName ? titleWithRef(r.subjectName, r.subjectRef ?? '') : <Muted>{r.domain.toLowerCase()} record</Muted>) },
+  { key: 'subject', header: 'Person / supplier', wrap: true, minWidth: '180px', render: r => (r.subjectName ? titleWithRef(r.subjectName, r.subjectRef ?? '') : <Muted>{r.domain.toLowerCase()} record</Muted>) },
   { key: 'domain', header: 'Type', render: r => options([r.domain])[0].label },
   { key: 'eventType', header: 'Movement', render: r => (r.eventType === 'ENTRY' ? 'In' : r.eventType === 'EXIT' ? 'Out' : options([r.eventType])[0].label) },
   { key: 'result', header: 'Result', render: r => pill(r.result) },
@@ -273,7 +273,7 @@ export const GateActivityView: React.FC = () => {
         }
       />
       <FilterBar>
-        <FilterSelect label="Result" value={result} onChange={setResult} options={options(['GRANTED', 'DENIED'])} />
+        <FilterSelect label="Result" value={result} onChange={setResult} options={options(['GRANTED', 'DENIED', 'HELD'])} />
         <FilterSelect label="Type" value={domain} onChange={setDomain} options={options(['VISITOR', 'CONTRACTOR'])} />
       </FilterBar>
       <PagedTable list={list} columns={gateColumns} emptyTitle="No gate activity recorded" />

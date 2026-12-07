@@ -132,6 +132,26 @@ vms-enterprise/
 - Technician journeys stored once per physical trip, corrected by supersession, and captured into the GHG activity ledger through a durable outbox (no emission factors or CO2e invented).
 - New `SERVICE_MANAGER` role; menus and actions follow the permissions the server grants. Docs: [`docs/service/`](docs/service/).
 
+### Part 10: Material gate entry (live on PostgreSQL, migration 013)
+- **Guard screen** (`/materials/gate`): pick the truck from today's expected deliveries (or "New truck"), type the PO /
+  invoice / challan, answer the checklist with big Yes / No / N/A buttons, take a photo of the load, press APPROVE,
+  WAITLIST or REJECT. The guard decides; a reason is required for waitlist and reject.
+- **PO and invoice check while typing**: PO exists and is open, supplier matches, invoice amount within what is left on
+  the PO, same invoice never let in twice, inward trucks need a PO, invoice or challan. Problems block APPROVE.
+- **Checklist set by administrators only** (`material.configure`: super, organization and site administrators; per
+  organization or per site). Every change is a new version; each entry records the exact version it was checked
+  against, and a guard on an outdated version is asked to re-answer (`409 CHECKLIST_CHANGED`).
+- **Stamped soft copy (PDF)** with the APPROVED / REJECTED / WAITLIST stamp, the name of the person who checked and
+  decided, the PO / invoice checks, the answered checklist, the load photo, **two seals** (company seal and security
+  department seal; uploaded images or drawn seals) and a QR code with a verification code.
+- **Tamper evidence**: entries, checklists, seals, photos and documents are append-only for the application's database
+  role; each entry is hash-chained to the previous one of the tenant and signed with Ed25519 (key from
+  `MATERIAL_SIGNING_SECRET`); the PDF is generated once and stored with its SHA-256. Anyone can check a copy at
+  `#/verify/<code>` (scan the QR code) or by choosing the PDF file (only its fingerprint is sent). A waitlisted truck is
+  decided by a new signed record that names the first; nothing is overwritten.
+- **Waiting outside** queue with waiting time, **returnable material** with due-back dates (overdue in red, "Came back"
+  button), **expected deliveries** announced by stores, and every decision in the gate activity log.
+
 ---
 
 ## 🛠 Running the Platform
@@ -198,18 +218,26 @@ Administrators manage access in the console under **Administration → Users** a
 | My approvals inbox across visitor, contractor and service decisions (your own requests excluded) | **Live** |
 | **Check in / out** for gate and reception staff: tap "Coming in" or "Going out", tap the person (or type a few letters, or scan the pass or badge), press one big button. People who may not enter show a red STOP with the reason in plain words | **Live** (`GET /api/v1/gate/lookup`) |
 | Gate desk, gate activity log (append-only, refusals included), muster & occupancy list with CSV export and print | **Live** |
+| Material gate: PO / invoice check, admin checklist, APPROVED / WAITLIST / REJECTED with signed, stamped PDF and public verification, waitlist queue, returnables, expected deliveries | **Live** (`/api/v1/material/*`) |
 | GHG activity ledger: activities captured by the workflows, totals by source and category, superseded entries never counted twice | **Live** (read) |
 | Audit log with names, filters and search | **Live** |
-| All other module screens (analytics, materials, vehicles, documents, workflows, …) | **Preview**: sample data, listed in a separate "Preview" menu group and labelled on screen |
+| All other module screens (analytics, vehicles, documents, workflows, …) | **Preview**: sample data, listed in a separate "Preview" menu group and labelled on screen |
 
-**Each role sees the screens of its job.** Security guards, gate operators and receptionists start on Check in / out
+**Each role sees the screens of its job.** Security guards and receptionists start on Check in / out
 and get a short menu (check in/out, gate desk and log, muster, visitor lists, contractor attendance, service work
-orders for technician arrivals). Preview screens (sample data) are shown only to tenant-wide administrators. ESG roles
+orders for technician arrivals; guards also get the material gate).
+
+**Duplicate roles removed (migration 013).** *Gate operator* had exactly the security guard's permissions: its holders
+were moved to Security guard and the role is retired (it can no longer be granted). *HR* equalled *HR manager*: HR now
+handles staff records and can no longer approve visitors (that stays with HR managers). *Legal user* equalled
+*Legal*: the legal user now reads and records, while document verification and the audit log stay with Legal.
+Security guard and receptionist stay separate roles: the guard works the gates (people, vehicles, material), the
+receptionist registers and checks in visitors at the front desk. Preview screens (sample data) are shown only to tenant-wide administrators. ESG roles
 get contact details (phone, e-mail) masked by the API, as the privacy policy requires. See
 `apps/web/src/views/live/roleScope.ts`.
 
 **Role-based menus.** A signed-in user's menu is built from the permissions the server grants across *all* of
-their roles (19 roles; every tenant gets the full catalog, see `packages/database/migrations/009_role_catalog.sql`).
+their roles (18 roles; every tenant gets the full catalog, see `packages/database/migrations/009_role_catalog.sql`).
 Hiding a menu item is never the control: every API route checks permissions, site scope and segregation of duties.
 
 The console never renders a screen outside the user's menu (search, shortcuts and links included); it shows "not part
@@ -229,6 +257,7 @@ The console works on phones and tablets: below 960px the menu becomes a drawer.
 ```bash
 cp .example.env .env
 # set POSTGRES_PASSWORD, APP_DB_PASSWORD, JWT_SECRET, EPASS_SIGNING_SECRET  (openssl rand -base64 48)
+# recommended: MATERIAL_SIGNING_SECRET (signs material gate records) and PUBLIC_BASE_URL (printed in the QR code)
 docker compose up -d --build          # db → migrate (one-shot) → api
 # create the first administrator (password is read from the environment, never from argv)
 docker compose run --rm -e BOOTSTRAP_PASSWORD='Choose-A-Str0ng!Passphrase' migrate \

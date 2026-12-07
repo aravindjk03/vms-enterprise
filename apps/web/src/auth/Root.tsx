@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { colors, radius } from '@vms/ui/tokens';
 import { ToastHost, showToast } from '@vms/ui';
@@ -30,6 +30,32 @@ type Mode =
   | { kind: 'live'; user: SessionUser };
 
 const RETRY_SECONDS = 10;
+
+const VerifyDocumentView = lazy(() => import('../views/public/VerifyDocument.js').then(m => ({ default: m.VerifyDocumentView })));
+
+/** The code in #/verify/<code> (the QR code on a stamped document), or null on any other page. */
+function verifyCodeFromHash(): string | null {
+  const m = /^#\/verify(?:\/([^/?#]*))?/.exec(window.location.hash);
+  return m ? decodeURIComponent(m[1] ?? '') : null;
+}
+
+/** Public pages (no sign-in) first; everything else is the console. */
+export const Root: React.FC = () => {
+  const [verify, setVerify] = useState(verifyCodeFromHash);
+  useEffect(() => {
+    const on = () => setVerify(verifyCodeFromHash());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  if (verify !== null) {
+    return (
+      <Suspense fallback={null}>
+        <VerifyDocumentView initialCode={verify} />
+      </Suspense>
+    );
+  }
+  return <ConsoleRoot />;
+};
 
 /** Where a signed-in user lands: a temporary password first, then any required two-step setup, then the console. */
 function landing(user: SessionUser, password?: string): Mode {
@@ -73,7 +99,7 @@ function startDemo(account: DemoAccount, freshSignIn: boolean): Mode {
  *   what is visible. Everything is sample data.
  * - API expected but not answering -> retry screen (never sample data).
  */
-export const Root: React.FC = () => {
+const ConsoleRoot: React.FC = () => {
   const [mode, setMode] = useState<Mode>({ kind: 'probing' });
   const [attempt, setAttempt] = useState(0);
   const [changingPassword, setChangingPassword] = useState(false);
