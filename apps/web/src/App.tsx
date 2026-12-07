@@ -8,13 +8,13 @@ import {
   Package, 
   Truck, 
   Compass, 
+  BarChart3, 
   Shield, 
   KeyRound, 
   FileCheck, 
   Flame, 
   AlertOctagon, 
   Leaf, 
-  BarChart3, 
   Sparkles, 
   Settings, 
   Search, 
@@ -83,6 +83,10 @@ import type { ContractorSubView } from './views/contractor/ContractorManagementV
 import { LiveVisitorsView } from './views/live/LiveViews.js';
 import { LiveDashboard } from './views/live/Dashboard.js';
 import { setPreferredSite } from './views/live/service/shared.js';
+import { SitesView } from './views/live/admin/SitesView.js';
+import { ValueListsView } from './views/live/admin/ValueListsView.js';
+import { VehiclesView } from './views/live/VehiclesView.js';
+import { SafetyView } from './views/live/SafetyView.js';
 import { UsersView } from './views/live/admin/UsersView.js';
 import { RolesView } from './views/live/admin/RolesView.js';
 import { SecurityView } from './views/live/admin/SecurityView.js';
@@ -192,6 +196,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
     { route: '/contractors/work-orders', label: 'Work Orders', anyOf: ['CONTRACTOR_READ'] },
     { route: '/contractors/attendance', label: 'Gate Check-in & Attendance', anyOf: ['CONTRACTOR_READ', 'CONTRACTOR_GATE_CHECKIN'] },
     { route: '/contractors/inside', label: 'Currently On Site', anyOf: ['CONTRACTOR_READ', 'CONTRACTOR_GATE_CHECKIN'] },
+    { route: '/contractors/certificates', label: 'Certificates & expiry', anyOf: ['CONTRACTOR_READ'] },
   ],
   gate: [
     { route: '/gate/check-in', label: 'Check in / out', anyOf: ['visitor.checkin', 'CONTRACTOR_GATE_CHECKIN'] },
@@ -204,6 +209,8 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
     { route: '/materials/expected', label: 'Expected deliveries', anyOf: ['material.create', 'material.read'] },
     { route: '/materials/settings', label: 'Material settings', anyOf: ['material.configure'] },
   ],
+  vehicles: [{ route: '/vehicles', label: 'Vehicle register', anyOf: ['VEHICLE_READ'] }],
+  safety: [{ route: '/safety', label: 'Incidents & certificates', anyOf: ['emergency.read', 'emergency.manage', 'PTW_APPROVE'] }],
   emergency: [{ route: '/emergency', label: 'Muster & Occupancy', anyOf: ['GATE_VIEW', 'emergency.read'] }],
   esg: [{ route: '/esg', label: 'GHG Activity Ledger', anyOf: ['ESG_ACTIVITY_READ'] }],
   ai: [{ route: '/ai', label: 'Ask the assistant', anyOf: [] }],
@@ -211,6 +218,8 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
   documents: [{ route: '/documents', label: 'Document Repository', anyOf: ['document.read', 'DOCUMENT_READ_STANDARD'] }],
   admin: [
     { route: '/admin/users', label: 'Users', anyOf: ['USER_MANAGE'] },
+    { route: '/admin/sites', label: 'Sites & gates', anyOf: ['SYSTEM_ADMIN_MANAGE'] },
+    { route: '/admin/master-data', label: 'Master data', anyOf: ['MASTERDATA_READ'] },
     { route: '/admin/roles', label: 'Roles & permissions', anyOf: ['USER_MANAGE'] },
     { route: '/admin/security', label: 'Sign-in security', anyOf: ['USER_MANAGE'] },
     { route: '/admin/notifications', label: 'Notifications', anyOf: ['USER_MANAGE'] },
@@ -230,6 +239,9 @@ function holdsAnyRole(user: SessionUser, roles: string[]): boolean {
 /** `roles` limits a single screen further than its group does. */
 type NavItem = { route: string; label: string; sample?: boolean; roles?: string[] };
 
+/** Every area now has a live screen, so the signed-in console no longer lists sample-data previews. */
+const LIVE_ONLY = true;
+
 function liveNavDomains<D extends { id: string; roles: string[]; items: NavItem[] }>(
   domains: D[],
   user: SessionUser
@@ -243,8 +255,9 @@ function liveNavDomains<D extends { id: string; roles: string[]; items: NavItem[
         : (LIVE_NAV[d.id] ?? []).filter(i => (i.anyOf.length === 0 || i.anyOf.some(p => user.permissions.includes(p))) && screenInScope(user, i.route))
     ).map(({ route, label }) => ({ route, label }));
     const liveRoutes = new Set((LIVE_NAV[d.id] ?? []).map(i => i.route));
+    // Signed-in users see working screens only; former sample pages open their live replacement (LIVE_ALIASES).
     const sampleItems: NavItem[] =
-      d.id === 'services' || !seesPreviewScreens(user) || !holdsAnyRole(user, d.roles)
+      LIVE_ONLY || d.id === 'services' || !seesPreviewScreens(user) || !holdsAnyRole(user, d.roles)
         ? []
         : d.items
             .filter(i => !liveRoutes.has(i.route) && !(d.id === 'visitors' && i.route in LIVE_VISITOR_FILTERS))
@@ -727,8 +740,10 @@ export const App: React.FC<AppProps> = ({
   ];
 
   // View Router Dispatcher (Section 41 Page Inventory)
+  // Former sample routes open the live screen that now covers them (customer visits pick their tab from the original route).
+  const liveRoute = activeRoute in LIVE_ALIASES && !CUSTOMER_LIVE_ROUTES.includes(activeRoute) ? LIVE_ALIASES[activeRoute] : activeRoute;
   const renderLiveContent = (user: SessionUser): React.ReactNode | null => {
-    if (activeRoute === '/dashboard') {
+    if (liveRoute === '/dashboard') {
       return (
         <LiveDashboard
           user={user}
@@ -737,43 +752,49 @@ export const App: React.FC<AppProps> = ({
         />
       );
     }
-    if (activeRoute === '/admin/users') return <UsersView user={user} />;
-    if (activeRoute === '/admin/roles') return <RolesView />;
-    if (activeRoute === '/admin/security') return <SecurityView onSetUpTwoStep={session?.onTwoStep} />;
-    if (activeRoute === '/admin/notifications' && session?.user.permissions.includes('USER_MANAGE')) return <NotificationsView />;
-    if (activeRoute === '/admin/sso' && session?.user.permissions.includes('USER_MANAGE')) return <SsoView />;
-    if (activeRoute === '/ai') return <AssistantView />;
-    if (activeRoute === '/access' && ['GATE_VIEW', 'GATE_ACTUATE', 'SYSTEM_ADMIN_MANAGE'].some(p => user.permissions.includes(p))) return <GatesView />;
-    if (activeRoute === '/documents' && (user.permissions.includes('document.read') || user.permissions.includes('DOCUMENT_READ_STANDARD'))) return <DocumentsView user={user} />;
-    if (activeRoute.startsWith('/services')) {
-      return <ServiceModule route={activeRoute} user={user} navigate={setActiveRoute} />;
+    if (liveRoute === '/admin/users') return <UsersView user={user} />;
+    if (liveRoute === '/admin/roles') return <RolesView />;
+    if (liveRoute === '/admin/security') return <SecurityView onSetUpTwoStep={session?.onTwoStep} />;
+    if (liveRoute === '/admin/notifications' && session?.user.permissions.includes('USER_MANAGE')) return <NotificationsView />;
+    if (liveRoute === '/admin/sso' && session?.user.permissions.includes('USER_MANAGE')) return <SsoView />;
+    if (liveRoute === '/ai') return <AssistantView />;
+    if (liveRoute === '/access' && ['GATE_VIEW', 'GATE_ACTUATE', 'SYSTEM_ADMIN_MANAGE'].some(p => user.permissions.includes(p))) return <GatesView />;
+    if (liveRoute === '/documents' && (user.permissions.includes('document.read') || user.permissions.includes('DOCUMENT_READ_STANDARD'))) return <DocumentsView user={user} />;
+    if (liveRoute.startsWith('/services')) {
+      return <ServiceModule route={liveRoute} user={user} navigate={setActiveRoute} />;
     }
-    if (activeRoute === '/visitors' || activeRoute === '/visitors/new' || activeRoute in LIVE_VISITOR_FILTERS) {
+    if (liveRoute === '/visitors' || liveRoute === '/visitors/new' || liveRoute in LIVE_VISITOR_FILTERS) {
       return (
         <LiveVisitorsView
           user={user}
-          initialStatus={LIVE_VISITOR_FILTERS[activeRoute] ?? ''}
-          openRegister={activeRoute === '/visitors/new'}
+          initialStatus={LIVE_VISITOR_FILTERS[liveRoute] ?? ''}
+          openRegister={liveRoute === '/visitors/new'}
         />
       );
     }
     // Live screens of the remaining domains render only for a user whose permissions put them in the menu.
     const liveGrant = (route: string) =>
       Object.values(LIVE_NAV).some(items => items.some(i => i.route === route && (i.anyOf.length === 0 || i.anyOf.some(p => user.permissions.includes(p)))));
-    if (CONTRACTOR_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
-      return <ContractorModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
-    if (MATERIAL_LIVE_ROUTES.includes(activeRoute) && liveGrant(activeRoute))
-      return <MaterialModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
+    if (CONTRACTOR_LIVE_ROUTES.includes(liveRoute) && liveGrant(liveRoute))
+      return <ContractorModule route={liveRoute} user={user} recordId={recordId} openRecord={openRecord} />;
+    if (MATERIAL_LIVE_ROUTES.includes(liveRoute) && liveGrant(liveRoute))
+      return <MaterialModule route={liveRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     if (CUSTOMER_LIVE_ROUTES.includes(activeRoute) && liveGrant(LIVE_ALIASES[activeRoute] ?? activeRoute))
       return <CustomerModule route={activeRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     const canOpen = (path: string) => allowedRoutes.has(splitRecordRoute(path).route);
-    if (activeRoute === '/tasks' && liveGrant('/tasks')) return <TaskInboxView navigate={goTo} canOpen={canOpen} />;
-    if (activeRoute === '/gate/check-in' && liveGrant('/gate/check-in')) return <QuickCheckInView user={user} />;
-    if (activeRoute === '/gate' && liveGrant('/gate')) return <GateDeskView user={user} navigate={goTo} canOpen={canOpen} />;
-    if (activeRoute === '/gate/activity' && liveGrant('/gate/activity')) return <GateActivityView />;
-    if (activeRoute === '/emergency' && liveGrant('/emergency')) return <MusterView />;
-    if (activeRoute === '/esg' && liveGrant('/esg')) return <EsgLedgerView />;
-    if (activeRoute === '/admin/audit') return <AuditLogView />;
+    if (liveRoute === '/tasks' && liveGrant('/tasks')) return <TaskInboxView navigate={goTo} canOpen={canOpen} />;
+    if (liveRoute === '/gate/check-in' && liveGrant('/gate/check-in')) return <QuickCheckInView user={user} />;
+    if (liveRoute === '/gate' && liveGrant('/gate')) return <GateDeskView user={user} navigate={goTo} canOpen={canOpen} />;
+    if (liveRoute === '/gate/activity' && liveGrant('/gate/activity')) return <GateActivityView />;
+    if (liveRoute === '/emergency' && liveGrant('/emergency')) return <MusterView />;
+    if (liveRoute === '/esg' && liveGrant('/esg')) return <EsgLedgerView />;
+    if (liveRoute === '/admin/audit') return <AuditLogView />;
+    if (liveRoute === '/admin/sites' && liveGrant('/admin/sites')) return <SitesView />;
+    if (liveRoute === '/admin/master-data' && liveGrant('/admin/master-data')) return <ValueListsView />;
+    if (liveRoute === '/vehicles' && liveGrant('/vehicles')) return <VehiclesView user={user} recordId={recordId} openRecord={openRecord} />;
+    if (liveRoute === '/safety' && liveGrant('/safety')) return <SafetyView route="/safety" user={user} recordId={recordId} openRecord={openRecord} />;
+    if (liveRoute === '/contractors/certificates' && liveGrant('/contractors/certificates'))
+      return <SafetyView route={activeRoute in LIVE_ALIASES ? activeRoute : liveRoute} user={user} recordId={recordId} openRecord={openRecord} />;
     return null;
   };
 

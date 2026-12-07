@@ -12,6 +12,7 @@ import type { RouteContext } from '../app.js';
 import { can } from '../context.js';
 import { siteScope } from './service/common.js';
 import { HttpError } from '../errors.js';
+import { listValues } from './registry.js';
 
 interface Kind {
   /** Any one of these permissions. */
@@ -135,7 +136,14 @@ const Query = z.object({ q: z.string().max(100).default(''), limit: z.coerce.num
 export async function registerLookupRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
   app.get('/api/v1/lookups/:kind', async request =>
     ctx.asUser(request, async (tx, user) => {
-      const kind = LOOKUPS[(request.params as { kind: string }).kind];
+      const name = (request.params as { kind: string }).kind;
+      // Value lists kept under Administration → Master data ("list:DEPARTMENT", ...): readable by any signed-in user.
+      if (/^list:[A-Z0-9_]{2,64}$/.test(name)) {
+        const q = Query.parse(request.query);
+        const rows = await listValues(tx, name.slice(5), q.q.trim(), q.limit);
+        return { items: rows.map(r => ({ value: r.value, label: r.label, detail: r.detail ?? undefined, id: r.id ?? undefined })) };
+      }
+      const kind = LOOKUPS[name];
       if (!kind) throw new HttpError(404, 'NOT_FOUND', 'Unknown list.');
       if (kind.anyOf.length && !kind.anyOf.some(p => can(user, p as never))) throw new HttpError(403, 'FORBIDDEN', 'You do not have permission to see this list.');
       const q = Query.parse(request.query);

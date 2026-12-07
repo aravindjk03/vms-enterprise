@@ -99,15 +99,24 @@ describe('Live console routing and permission gating', () => {
     assert.ok((await renderApp({ initialRoute: '/contractors/companies', session: both })).includes('Contractor companies'));
   });
 
-  it('shows preview (sample data) screens to tenant-wide administrators only', async () => {
-    assert.ok((await render('SUPER_ADMIN', '/vehicles')).includes(SAMPLE));
+  it('never shows sample data to signed-in users: former sample pages open their live screen', async () => {
+    // Vehicles, safety, sites and master data are live now.
+    const vehicles = await render('SUPER_ADMIN', '/vehicles');
+    assert.ok(!vehicles.includes(SAMPLE) && vehicles.includes('Vehicle register'));
     assert.ok((await render('HOST', '/vehicles')).includes(DENIED));
+    assert.ok((await render('SECURITY_GUARD', '/vehicles')).includes(DENIED), 'not part of the front-line menu');
+    assert.ok(!(await render('SUPER_ADMIN', '/safety')).includes(SAMPLE));
+    assert.ok(!(await render('SUPER_ADMIN', '/admin/master-data')).includes(SAMPLE));
     // Customer visits are live: a host (who books them) gets the live screen, also through an old sample link.
     assert.ok(!(await render('HOST', '/customers/visits')).includes(SAMPLE));
     assert.ok(!(await render('HOST', '/customers/inside')).includes(DENIED));
-    assert.ok((await render('SECURITY_GUARD', '/vehicles')).includes(DENIED));
-    // The material register is live now, so it is never a preview.
+    // Old links land on the screen that replaced them, when the user has that screen.
+    assert.ok(!(await render('SUPER_ADMIN', '/contractors/training')).includes(DENIED));
+    assert.ok(!(await render('SUPER_ADMIN', '/analytics')).includes(DENIED));
+    assert.ok((await render('HOST', '/contractors/training')).includes(DENIED));
+    // The material register is live, so it is never a preview.
     assert.ok(!(await render('SUPER_ADMIN', '/materials')).includes(SAMPLE));
-    assert.ok((await render('SITE_ADMIN', '/analytics')).includes(DENIED));
+    // Screens that were sample-only and have no live replacement are gone from the console.
+    assert.ok((await render('SUPER_ADMIN', '/admin/workflows')).includes(DENIED));
   });
 });
