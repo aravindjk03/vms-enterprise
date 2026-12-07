@@ -88,6 +88,7 @@ import { SecurityView } from './views/live/admin/SecurityView.js';
 import { NotificationsView } from './views/live/admin/NotificationsView.js';
 import { SsoView } from './views/live/admin/SsoView.js';
 import { GatesView } from './views/live/GatesView.js';
+import { AssistantView } from './views/live/AssistantView.js';
 import { DocumentsView } from './views/live/DocumentsView.js';
 import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
@@ -203,6 +204,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
   ],
   emergency: [{ route: '/emergency', label: 'Muster & Occupancy', anyOf: ['GATE_VIEW', 'emergency.read'] }],
   esg: [{ route: '/esg', label: 'GHG Activity Ledger', anyOf: ['ESG_ACTIVITY_READ'] }],
+  ai: [{ route: '/ai', label: 'Ask the assistant', anyOf: [] }],
   access: [{ route: '/access', label: 'Gates & barriers', anyOf: ['GATE_VIEW', 'GATE_ACTUATE', 'SYSTEM_ADMIN_MANAGE'] }],
   documents: [{ route: '/documents', label: 'Document Repository', anyOf: ['document.read', 'DOCUMENT_READ_STANDARD'] }],
   admin: [
@@ -261,41 +263,6 @@ const DEMO_AUDIT_EVENTS = [
   { id: 'AUD-1038', time: '2026-10-07 09:12', action: 'LOGIN_FAILED', actor: 'unknown user', entity: 'Sign-in', status: 'warning' },
   { id: 'AUD-1037', time: '2026-10-07 08:55', action: 'SERVICE_WORK_ORDER_APPROVED', actor: 'Maintenance Manager', entity: 'SWO-2026-0093', status: 'approved' },
 ];
-
-/** AI Copilot preview: no language model is connected in this build, so the prompt says so plainly. */
-const AiCopilotPrompt: React.FC = () => {
-  const [question, setQuestion] = useState('');
-  const [asked, setAsked] = useState<string | null>(null);
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (question.trim()) setAsked(question.trim());
-      }}
-      style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
-    >
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-        <input
-          type="text"
-          aria-label="Question for the AI copilot"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about plant operations, gate queues or emissions…"
-          style={{ flex: '1 1 260px', minWidth: 0, height: '38px', padding: '0 12px', border: `1px solid ${colors.slate[300]}`, borderRadius: radius.md, fontSize: typography.fontSize.sm.size }}
-        />
-        <Button type="submit" variant="primary" size="normal" rightIcon={<Sparkles size={14} />} disabled={!question.trim()}>
-          Analyze
-        </Button>
-      </div>
-      {asked && (
-        <div role="status" style={{ padding: '10px 12px', fontSize: typography.fontSize.sm.size, color: colors.slate[700], backgroundColor: colors.slate[50], border: `1px solid ${colors.slate[200]}`, borderRadius: radius.md }}>
-          The copilot is not connected to a language model in this version, so “{asked}” was not analyzed. Answers will
-          appear here once the analytics service is enabled.
-        </div>
-      )}
-    </form>
-  );
-};
 
 const LIVE_VISITOR_FILTERS: Record<string, string> = {
   '/visitors/approvals': 'PENDING',
@@ -558,7 +525,7 @@ export const App: React.FC<AppProps> = ({
     },
     {
       id: 'access',
-      label: 'Access',
+      label: 'Barriers',
       icon: <KeyRound size={18} />,
       roles: ['SUPER_ADMIN', 'SITE_ADMIN', 'SECURITY_MANAGER'],
       items: [
@@ -612,11 +579,11 @@ export const App: React.FC<AppProps> = ({
     },
     {
       id: 'ai',
-      label: 'AI Copilot',
+      label: 'Assistant',
       icon: <Sparkles size={18} color="#8b5cf6" />,
       roles: ['SUPER_ADMIN', 'SITE_ADMIN', 'MANAGEMENT'],
       items: [
-        { route: '/ai', label: 'Natural Language Console' },
+        { route: '/ai', label: 'Ask the assistant' },
       ],
     },
     {
@@ -790,6 +757,7 @@ export const App: React.FC<AppProps> = ({
     if (activeRoute === '/admin/security') return <SecurityView onSetUpTwoStep={session?.onTwoStep} />;
     if (activeRoute === '/admin/notifications' && session?.user.permissions.includes('USER_MANAGE')) return <NotificationsView />;
     if (activeRoute === '/admin/sso' && session?.user.permissions.includes('USER_MANAGE')) return <SsoView />;
+    if (activeRoute === '/ai') return <AssistantView />;
     if (activeRoute === '/access' && ['GATE_VIEW', 'GATE_ACTUATE', 'SYSTEM_ADMIN_MANAGE'].some(p => user.permissions.includes(p))) return <GatesView />;
     if (activeRoute === '/documents' && (user.permissions.includes('document.read') || user.permissions.includes('DOCUMENT_READ_STANDARD'))) return <DocumentsView user={user} />;
     if (activeRoute.startsWith('/services')) {
@@ -1292,26 +1260,6 @@ export const App: React.FC<AppProps> = ({
           </div>
           <ExecutiveDashboardView />
         </div>
-      );
-    }
-
-    // 19. AI Copilot Route (/ai)
-    if (activeRoute === '/ai') {
-      return (
-        <Card title="Industrial Operations AI Copilot" subtitle="Natural language query engine grounded in facility telemetry">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '12px 0' }}>
-            <div style={{ padding: '12px 16px', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: radius.md, display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Sparkles size={20} color="#8b5cf6" />
-              <div>
-                <strong style={{ fontSize: typography.fontSize.sm.size, color: '#581c87' }}>Operational Copilot Ready</strong>
-                <div style={{ fontSize: typography.fontSize.xs.size, color: '#7e22ce' }}>
-                  Ask questions like: "Which contractors exceeded authorized headcount today?" or "Summarize Scope 3 diesel freight emissions this week."
-                </div>
-              </div>
-            </div>
-            <AiCopilotPrompt />
-          </div>
-        </Card>
       );
     }
 

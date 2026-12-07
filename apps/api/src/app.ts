@@ -19,6 +19,7 @@ import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerDocumentRoutes } from './routes/documents.js';
 import { registerLookupRoutes } from './routes/lookups.js';
 import { registerGateDeviceRoutes } from './routes/gates.js';
+import { registerAssistantRoutes } from './routes/assistant.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDomainRoutes } from './routes/domain.js';
 import { registerContractorRoutes } from './routes/contractor.js';
@@ -92,6 +93,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     LOGIN_IP: { limit: config.loginRateLimitPerIpPerMinute ?? 100, windowMs: 60_000 },
     // Password-reset e-mails per account: a few per quarter hour, so nobody can flood an inbox.
     OTP: { limit: 3, windowMs: 15 * 60_000 },
+    // Assistant questions per user: each one is a paid model call.
+    AI: { limit: 30, windowMs: 60 * 60_000 },
   });
   // Behind a reverse proxy without TRUST_PROXY every client appears as the proxy's address.
   let proxyWarningLogged = false;
@@ -237,6 +240,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerDocumentRoutes(app, ctx);
   await registerLookupRoutes(app, ctx);
   await registerGateDeviceRoutes(app, ctx);
+  await registerAssistantRoutes(app, ctx);
 
   app.all('/api/*', async (_request: FastifyRequest) => {
     throw new HttpError(404, 'NOT_FOUND', 'Endpoint not found.');

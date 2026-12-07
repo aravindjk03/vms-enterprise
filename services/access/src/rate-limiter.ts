@@ -9,7 +9,7 @@ export interface RateLimitResult {
   resetSeconds: number;
 }
 
-export type RateLimitCategory = 'LOGIN' | 'LOGIN_IP' | 'OTP' | 'SEARCH' | 'EXPORT' | 'DEFAULT';
+export type RateLimitCategory = 'LOGIN' | 'LOGIN_IP' | 'OTP' | 'SEARCH' | 'EXPORT' | 'AI' | 'DEFAULT';
 
 export class RateLimiter {
   private requests: Map<string, number[]> = new Map();
@@ -20,6 +20,7 @@ export class RateLimiter {
     OTP: { limit: 3, windowMs: 60 * 1000 },         // 3 per minute
     SEARCH: { limit: 30, windowMs: 60 * 1000 },     // 30 per minute
     EXPORT: { limit: 5, windowMs: 5 * 60 * 1000 },  // 5 per 5 minutes
+    AI: { limit: 30, windowMs: 60 * 60 * 1000 },    // 30 assistant questions per hour
     DEFAULT: { limit: 100, windowMs: 60 * 1000 },   // 100 per minute
   };
 
