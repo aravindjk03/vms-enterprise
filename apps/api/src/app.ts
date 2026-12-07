@@ -16,6 +16,8 @@ import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerGateRoutes } from './routes/gate.js';
 import { registerMaterialRoutes } from './routes/material/index.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
+import { registerDocumentRoutes } from './routes/documents.js';
+import { registerLookupRoutes } from './routes/lookups.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDomainRoutes } from './routes/domain.js';
 import { registerContractorRoutes } from './routes/contractor.js';
@@ -231,6 +233,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerGateRoutes(app, ctx);
   await registerMaterialRoutes(app, ctx);
   await registerNotificationRoutes(app, ctx);
+  await registerDocumentRoutes(app, ctx);
+  await registerLookupRoutes(app, ctx);
 
   app.all('/api/*', async (_request: FastifyRequest) => {
     throw new HttpError(404, 'NOT_FOUND', 'Endpoint not found.');

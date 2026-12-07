@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign, type KeyObject } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { encodeCBOR } from '@levischuck/tiny-cbor';
+import { encodeCBOR, type CBORType } from '@levischuck/tiny-cbor';
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
 import { ADMIN_URL, addUser, createTestEnv, type Session, type TestEnv } from './helpers.js';
 
@@ -52,7 +52,7 @@ class SoftAuthenticator {
     const len = Buffer.alloc(2);
     len.writeUInt16BE(this.credId.length);
     const authData = Buffer.concat([sha256(rpId), Buffer.from([0x45]), count, Buffer.alloc(16), len, this.credId, Buffer.from(this.cose())]);
-    const att = encodeCBOR(new Map<string, string | Uint8Array | Map<string, never>>([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]));
+    const att = encodeCBOR(new Map<string, CBORType>([['fmt', 'none'], ['attStmt', new Map<string, CBORType>()], ['authData', authData]]));
     return {
       id: b64u(this.credId),
       rawId: b64u(this.credId),
