@@ -67,7 +67,7 @@ export function channelStatus(): Record<Channel, { configured: boolean; detail: 
     },
     SMS: {
       configured: !!sid && !!token && !!sender,
-      detail: sid && token && sender ? `Sends through Twilio from ${process.env['TWILIO_FROM'] ?? 'a messaging service'}` : 'Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM on the server.',
+      detail: sid && token && sender ? `Sends through Twilio from ${process.env['TWILIO_FROM'] || 'a messaging service'}` : 'Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM on the server.',
     },
   };
 }

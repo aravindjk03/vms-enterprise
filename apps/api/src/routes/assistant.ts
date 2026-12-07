@@ -13,7 +13,7 @@
  * Configuration (environment):
  *   ANTHROPIC_API_KEY        required to switch it on (ANTHROPIC_BASE_URL is honoured, e.g. for a gateway)
  *   AI_ASSISTANT_ENABLED     "false" switches it off even with a key
- *   AI_MODEL                 default claude-opus-5-5
+ *   AI_MODEL                 the Claude model to use (a current default is built in)
  *   AI_FALLBACKS             "default" (server-side refusal fallback, the default) or "off"
  */
 import Anthropic from '@anthropic-ai/sdk';
