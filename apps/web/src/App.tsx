@@ -87,6 +87,7 @@ import { RolesView } from './views/live/admin/RolesView.js';
 import { SecurityView } from './views/live/admin/SecurityView.js';
 import { NotificationsView } from './views/live/admin/NotificationsView.js';
 import { SsoView } from './views/live/admin/SsoView.js';
+import { GatesView } from './views/live/GatesView.js';
 import { DocumentsView } from './views/live/DocumentsView.js';
 import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
@@ -202,6 +203,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
   ],
   emergency: [{ route: '/emergency', label: 'Muster & Occupancy', anyOf: ['GATE_VIEW', 'emergency.read'] }],
   esg: [{ route: '/esg', label: 'GHG Activity Ledger', anyOf: ['ESG_ACTIVITY_READ'] }],
+  access: [{ route: '/access', label: 'Gates & barriers', anyOf: ['GATE_VIEW', 'GATE_ACTUATE', 'SYSTEM_ADMIN_MANAGE'] }],
   documents: [{ route: '/documents', label: 'Document Repository', anyOf: ['document.read', 'DOCUMENT_READ_STANDARD'] }],
   admin: [
     { route: '/admin/users', label: 'Users', anyOf: ['USER_MANAGE'] },
@@ -560,7 +562,7 @@ export const App: React.FC<AppProps> = ({
       icon: <KeyRound size={18} />,
       roles: ['SUPER_ADMIN', 'SITE_ADMIN', 'SECURITY_MANAGER'],
       items: [
-        { route: '/access', label: 'Access Points' },
+        { route: '/access', label: 'Gates & barriers' },
       ],
     },
     {
@@ -788,6 +790,7 @@ export const App: React.FC<AppProps> = ({
     if (activeRoute === '/admin/security') return <SecurityView onSetUpTwoStep={session?.onTwoStep} />;
     if (activeRoute === '/admin/notifications' && session?.user.permissions.includes('USER_MANAGE')) return <NotificationsView />;
     if (activeRoute === '/admin/sso' && session?.user.permissions.includes('USER_MANAGE')) return <SsoView />;
+    if (activeRoute === '/access' && ['GATE_VIEW', 'GATE_ACTUATE', 'SYSTEM_ADMIN_MANAGE'].some(p => user.permissions.includes(p))) return <GatesView />;
     if (activeRoute === '/documents' && (user.permissions.includes('document.read') || user.permissions.includes('DOCUMENT_READ_STANDARD'))) return <DocumentsView user={user} />;
     if (activeRoute.startsWith('/services')) {
       return <ServiceModule route={activeRoute} user={user} navigate={setActiveRoute} />;

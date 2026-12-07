@@ -25,6 +25,7 @@ export const FRONT_LINE_ROUTES = new Set([
   '/materials',
   '/gate',
   '/gate/activity',
+  '/access',
   '/emergency',
   '/visitors',
   '/visitors/new',

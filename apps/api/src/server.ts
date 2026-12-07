@@ -22,6 +22,9 @@ async function main(): Promise<void> {
   const worker = new OutboxWorker(db, OUTBOX_HANDLERS, { logger: app.log });
   if (process.env['OUTBOX_WORKER_ENABLED'] !== 'false') worker.start(Number(process.env['OUTBOX_WORKER_INTERVAL_MS'] || 5000));
 
+  // Barrier controllers: open gates straight after a granted check-in (see gates/relay.ts).
+  if (process.env['GATE_RELAY_ENABLED'] !== 'false') void app.gateRelay.listen();
+
   const shutdown = async (signal: string) => {
     app.log.info(`${signal} received, shutting down`);
     worker.stop();
