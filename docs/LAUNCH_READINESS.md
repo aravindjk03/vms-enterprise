@@ -203,19 +203,23 @@ correction chains, recurrence, analytics, provider site scoping, request/schedul
 
 ## Not done or not verified
 
-* **CI on GitHub** has not run: GitHub refuses to start Actions jobs on this account ("account is locked due to a billing
-  issue"). The Docker image build therefore has not been verified (no Docker daemon in the development container).
-* **Preview modules** (vehicle, transport, access, documents, safety, analytics, AI copilot, master data,
-  workflow and rules builders, delegated/overdue task views) still show sample data. They are labelled, but they are not product features yet.
-* **Integrations** that do not exist yet: safety/permit, gate hardware and access control, notification delivery,
-  document upload, an AI model. The UI and API say so where they appear.
-* **Single sign-on** (SAML/OIDC) and security keys (WebAuthn/passkeys) are not built; accounts use passwords plus
-  optional (or policy-required) authenticator-app codes. Self-service password reset by email is not built either (no
-  mail delivery); administrators issue temporary passwords instead.
-* **`PUBLIC_BASE_URL`** should be set in production so the QR code on stamped material documents always carries the
-  real address (without it the request's host is used). **`MATERIAL_SIGNING_SECRET`** should be set and kept stable.
-* **`MFA_ENCRYPTION_KEY`** should be set in production; without it the key is derived from `JWT_SECRET`, and rotating
-  that secret would require everyone to set up two-step verification again (the server logs a warning at start-up).
-* **Not tested**: load and performance, an accessibility audit (keyboard, screen readers, contrast), browsers other than
-  Chromium, backup/restore and disaster recovery, penetration testing.
-* **Bundle size**: the console ships as one 1013 kB script; code-splitting would speed up the first load on slow networks.
+Updated 2026-12-07 (branch `claude/practical-tesla-e2io1q`). Since the list below was first written, the sample
+screens were replaced by live ones, e-mail/SMS delivery, single sign-on, passkeys, document upload, barrier
+controllers and the assistant were built (see [`integrations/README.md`](integrations/README.md)), the Docker image
+was built and run, and load and security tests were run three times
+([`testing/load-and-security-test-report.md`](testing/load-and-security-test-report.md)).
+
+* **CI on GitHub** still has not run: GitHub refuses to start Actions jobs on this account ("account is locked due to a
+  billing issue"). Every step of the workflow (audit, typecheck, unit and integration tests, web and demo builds,
+  Docker image) was run outside GitHub and passed. The account owner can clear this under GitHub → Settings → Billing.
+* **Integrations need real accounts to be proven end to end**: SMTP, Twilio, an OpenID Connect provider and a barrier
+  controller were tested against local stand-ins that check the protocol (signatures, TLS rules, OIDC state, nonce
+  and PKCE), not against the live services.
+* **SAML** single sign-on is not built (OpenID Connect is).
+* **`PUBLIC_BASE_URL`** must be set in production: QR codes, e-mailed links, password reset and passkeys use it.
+  **`MATERIAL_SIGNING_SECRET`**, **`MFA_ENCRYPTION_KEY`** and **`DOCUMENT_ENCRYPTION_KEY`** should be set and kept
+  stable; without them keys are derived from `JWT_SECRET` (the server logs a warning).
+* **Several API instances**: rate limits are kept in memory per instance; behind a load balancer each instance has its
+  own budget.
+* **Not tested**: an accessibility audit (keyboard, screen readers, contrast), browsers other than Chromium, backup and
+  restore, long soak tests, and a penetration test by an independent party.

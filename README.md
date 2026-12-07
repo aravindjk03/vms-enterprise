@@ -204,7 +204,7 @@ Administrators manage access in the console under **Administration → Users** a
 - **Signed-in devices**: everyone can see where they are signed in (browser, address, last use) and sign out other
   devices from the account menu.
 
-### What is live and what is sample data
+### Everything is live
 
 | Area | Status |
 |---|---|
@@ -221,7 +221,19 @@ Administrators manage access in the console under **Administration → Users** a
 | Material gate: PO / invoice check, admin checklist, APPROVED / WAITLIST / REJECTED with signed, stamped PDF and public verification, waitlist queue, returnables, expected deliveries | **Live** (`/api/v1/material/*`) |
 | GHG activity ledger: activities captured by the workflows, totals by source and category, superseded entries never counted twice | **Live** (read) |
 | Audit log with names, filters and search | **Live** |
-| All other module screens (analytics, vehicles, documents, workflows, …) | **Preview**: sample data, listed in a separate "Preview" menu group and labelled on screen |
+| Customer visits: schedule, participants, purpose, department and entry requirements, check-in, check-out and close | **Live** |
+| Vehicle register: registration, type and fuel, block / unblock with a reason, recent material gate visits | **Live** (`/api/v1/vehicles`) |
+| Safety: incidents (report → investigating → closed, with a log) and contractor certificates with expiry views and revocation | **Live** (`/api/v1/safety/incidents`, `/api/v1/contractors/certificates`) |
+| Sites & gates, and value lists (departments, purposes, trades, incident types, vehicle makes …) that feed every dropdown | **Live** (`/api/v1/admin/sites`, `/api/v1/admin/value-lists`) |
+| Documents (encrypted upload, PDF and images), barrier controllers, notifications, single sign-on, passkeys, assistant | **Live**; each is off until configured, see [`docs/integrations/README.md`](docs/integrations/README.md) |
+
+Signed-in users see live screens only. Addresses of the former sample screens (for example `/analytics`,
+`/contractors/training`, `/gate/passes`) open the live screen that replaced them.
+
+**Pick or type.** Fields with a known set of answers (visitor company, supplier, vehicle, purchase order, department,
+purpose, trade, service category, vehicle make …) offer a dropdown of existing values as you type, and still accept a
+new value. Administrators curate the lists under **Administration → Master data**; until an organization saves its own
+list, sensible defaults are suggested.
 
 **Each role sees the screens of its job.** Security guards and receptionists start on Check in / out
 and get a short menu (check in/out, gate desk and log, muster, visitor lists, contractor attendance, service work
@@ -232,7 +244,7 @@ were moved to Security guard and the role is retired (it can no longer be grante
 handles staff records and can no longer approve visitors (that stays with HR managers). *Legal user* equalled
 *Legal*: the legal user now reads and records, while document verification and the audit log stay with Legal.
 Security guard and receptionist stay separate roles: the guard works the gates (people, vehicles, material), the
-receptionist registers and checks in visitors at the front desk. Preview screens (sample data) are shown only to tenant-wide administrators. ESG roles
+receptionist registers and checks in visitors at the front desk. ESG roles
 get contact details (phone, e-mail) masked by the API, as the privacy policy requires. See
 `apps/web/src/views/live/roleScope.ts`.
 
@@ -246,7 +258,7 @@ of your role" instead.
 **Demo mode** is used only by demo builds (`VITE_DEMO_MODE=true`, e.g. GitHub Pages) or a host with no API at all.
 Visitors sign in with a demo account (password `Demo#2026`: `admin`, `site.admin`, `security.manager`, `guard`,
 `reception`, `host`, `service.manager`, `ehs`, `esg`, `auditor`) and see only what that role may see. Overview, Users,
-Roles, Sign-in security and the audit log run on the same screens as production, answered inside the browser from sample data with the
+Roles, Sign-in security, the audit log and the material gate run on the same screens as production, answered inside the browser from sample data with the
 same escalation rules (`apps/web/src/demo/demoBackend.ts`); nothing is sent anywhere. A production console whose
 server is briefly unreachable shows a "Can't reach the server" screen and retries; it never falls back to sample data.
 
@@ -270,8 +282,15 @@ The seed migration (`002_seed_data.sql`) creates the demo tenant `GLOBAL-MFG` wi
 (`admin.detroit`, `guard.detroit`, `host.mary`, `esg.officer`); none of them can sign in until a password is set
 with `db:bootstrap-user`. Put a TLS-terminating reverse proxy in front for real deployments and set `TRUST_PROXY=true`
 (the API logs a warning when it sees `X-Forwarded-For` while this is off). The refresh cookie is `Secure` in production;
-`COOKIE_SECURE=false` exists only for plain-HTTP test setups. Signed-in traffic is rate limited per user; sign-in per
-account (`RATE_LIMIT_LOGIN_MAX`) and per network address (`RATE_LIMIT_LOGIN_IP_MAX`, default 100 for office NAT).
+`COOKIE_SECURE=false` exists only for plain-HTTP test setups. Signed-in traffic is rate limited per user
+(`RATE_LIMIT_API_MAX`, 600 a minute); sign-in per account (`RATE_LIMIT_LOGIN_MAX`) and per network address
+(`RATE_LIMIT_LOGIN_IP_MAX`, default 100 for office NAT). Every setting the server reads is listed in `.example.env`.
+
+### Integrations
+
+E-mail (SMTP), SMS (Twilio), single sign-on (OpenID Connect), passkeys (WebAuthn), encrypted document storage,
+barrier controllers (signed HTTPS webhooks) and the assistant (Claude API) are each off until configured. Setup:
+[`docs/integrations/README.md`](docs/integrations/README.md).
 
 ### Local development (without Docker)
 
@@ -296,8 +315,10 @@ npm run dev                             # optional: Vite UI on :3000 in demo mod
 | `npm run db:bootstrap-user` | Set a user's password (policy-checked) and optionally grant a role |
 | `npm run api:dev` / `npm run api:start` | Run the API (+ web console) |
 | `npm run build` | Typecheck and build the web console |
-| `npm test` | 340 unit / domain / render tests |
+| `npm test` | 344 unit / domain / render tests |
 | `npm run test:integration` | API + PostgreSQL end-to-end tests (needs `INTEGRATION_DATABASE_URL` of a role that can create databases) |
+| `npx tsx tests/load/load-test.ts` | Load test against a running server (`LOAD_BASE_URL`, `LOAD_USER`, `LOAD_PASSWORD`) |
+| `npx tsx tests/security/probe.ts` | 33 black-box security checks against a running server (`PROBE_BASE_URL`, `PROBE_USER`, `PROBE_PASSWORD`) |
 
 Migrations are recorded in `schema_migrations` with a SHA-256 checksum; editing an applied migration is refused —
 add a new numbered file instead. Do not run `tsc` without `--noEmit`: it writes `.js` files next to the sources and
@@ -308,7 +329,9 @@ Vite would serve those stale files instead of the TypeScript.
 - **Container**: `Dockerfile` builds one non-root image (API + console) with a health check on `/api/health`;
   readiness (`/api/ready`) also verifies the database and that no migration is pending.
 - **CI** (`.github/workflows/deploy.yml`): dependency audit, typecheck, unit tests, integration tests against a
-  PostgreSQL 16 service, web build and Docker image build on every push and pull request.
+  PostgreSQL 16 service, web build and Docker image build on pull requests and pushes to `main`.
+- **Compose**: the API container runs as `node`, drops all Linux capabilities and cannot gain privileges; only the
+  console port is published (PostgreSQL stays on the internal network).
 - **GitHub Pages**: pushes to `main` publish the static demo console (Settings → Pages → Source: GitHub Actions).
 
 See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review and remediation log.
@@ -330,9 +353,9 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
 
 ## 📊 Verification & Test Metrics
 
-- **Unit / domain tests**: 343 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
+- **Unit / domain tests**: 344 passed (`npm test`), including the RFC 6238 reference values for two-step codes and
   permission-gated rendering of every live console screen
-- **Integration tests**: 55 end-to-end scenarios on real PostgreSQL 16 — migrations & drift detection, RLS, privileged
+- **Integration tests**: 100 end-to-end scenarios on real PostgreSQL 16, including a sweep of every API route (anonymous callers refused, hostile input never causes a server error) — migrations & drift detection, RLS, privileged
   role refusal, login lockout, visitor lifecycle with segregation of duties (including secondary HOST roles),
   cross-tenant isolation, refresh-token rotation, parallel-tab refresh and reuse detection, input validation and
   security headers, 5 access-administration scenarios (temporary passwords, forced change, escalation guards, site
@@ -344,6 +367,8 @@ See [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) for the security review
   scope, input validation, tenant isolation) and 7 gate check-in scenarios (lookup with one next step per person,
   refusal reasons identical to the check-in's, scan ordering, reception desk check-in, ESG contact masking) (`npm run test:integration`).
   Details: [`docs/service/test-results.md`](docs/service/test-results.md) and [`docs/LAUNCH_READINESS.md`](docs/LAUNCH_READINESS.md)
+- **Load and security**: three load rounds (up to 304 reads/s and 916 registrations/s, no errors) and three rounds of
+  33 security checks, plus the Docker container: [`docs/testing/load-and-security-test-report.md`](docs/testing/load-and-security-test-report.md)
 - **TypeScript Typecheck**: 0 errors (`tsc --noEmit`)
 - **Dependencies**: `npm audit` — 0 known vulnerabilities
 - **Architecture Documentation**: 60+ documents with 100+ Mermaid diagrams

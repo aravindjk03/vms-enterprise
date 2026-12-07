@@ -46,10 +46,11 @@ deployment). Each finding below was reproduced against the code before it was fi
 
 ## 3. Known gaps / next steps
 
-- The API's sign-in flow does not yet challenge for MFA (the hardened `MfaService` has no database persistence for
-  TOTP secrets yet). Until then, protect administrator accounts with strong unique passwords and network controls.
-- Only the visitor lifecycle, dashboard KPIs, contractor companies, customer accounts and the audit ledger are wired to
-  the database; other console modules display labelled sample data.
+Updated 2026-12-07. Two-step verification (TOTP and passkeys) is enforced at sign-in, every console module is backed by
+the database, and the load and security test findings are fixed
+([`testing/load-and-security-test-report.md`](testing/load-and-security-test-report.md)).
+
 - Rate limiting is per API instance (in memory); use a shared store or the load balancer when running several replicas.
 - Child tables without a `tenant_id` column (e.g. `material_transaction_lines`, `approval_actions`) rely on their parent
   row's isolation; add `tenant_id` + RLS to them before exposing them through the API.
+- No independent penetration test yet.
