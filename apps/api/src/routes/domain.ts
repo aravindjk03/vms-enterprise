@@ -7,7 +7,7 @@ import { writeAudit } from '../audit.js';
 import { authorize, can, canAccessSite, permissionOnlyFrom, type AuthenticatedUser } from '../context.js';
 import { isUuid, type Tx } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
-import { withTotal } from './service/common.js';
+import { pageWithCappedTotal, withTotal } from './service/common.js';
 import { normalizePhone, notifyPerson, notifyUser } from '../notifications/index.js';
 
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be a UUID');
@@ -209,7 +209,7 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
       const { rows } = await tx.query(
         `SELECT
            (SELECT count(*) FROM visitor_transactions WHERE status = 'ON_PREMISES' AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "visitorsOnSite",
-           (SELECT count(*) FROM visitor_transactions WHERE scheduled_start::date = current_date AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "visitorsToday",
+           (SELECT count(*) FROM visitor_transactions WHERE scheduled_start >= current_date AND scheduled_start < current_date + 1 AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "visitorsToday",
            (SELECT count(*) FROM visitor_transactions WHERE status = 'PENDING' AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "visitorApprovalsPending",
            (SELECT count(*) FROM contractor_companies WHERE status = 'ACTIVE')::int AS "contractorCompanies",
            (SELECT count(*) FROM contractor_work_orders WHERE status NOT IN ('CLOSED','CANCELLED','COMPLETED','REJECTED') AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "openWorkOrders",
@@ -220,7 +220,7 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
            (SELECT count(*) FROM material_gate_entries WHERE decision = 'WAITLIST' AND created_at >= now() - interval '7 days' AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "materialWaitlisted",
            (SELECT count(*) FROM material_expected_deliveries WHERE status = 'EXPECTED' AND expected_date = current_date AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "materialExpectedToday",
            (SELECT count(*) FROM vehicles WHERE status = 'ACTIVE')::int AS "registeredVehicles",
-           (SELECT count(*) FROM gate_events WHERE event_timestamp::date = current_date AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "gateEventsToday"`,
+           (SELECT count(*) FROM gate_events WHERE event_timestamp >= current_date AND event_timestamp < current_date + 1 AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "gateEventsToday"`,
         [scope]
       );
       // Each count is returned only to roles that may read the records behind it (null otherwise),
@@ -263,8 +263,7 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
                 v.scheduled_start AS "scheduledStart", v.scheduled_end AS "scheduledEnd",
                 v.actual_entry AS "actualEntry", v.actual_exit AS "actualExit",
                 p.display_name AS "visitorName", v.metadata->>'companyName' AS "companyName",
-                v.site_id AS "siteId", s.name AS "siteName", h.full_name AS "hostName", v.created_at AS "createdAt", v.created_by AS "createdBy", v.host_user_id AS "hostUserId",
-                count(*) OVER()::int AS "total"
+                v.site_id AS "siteId", s.name AS "siteName", h.full_name AS "hostName", v.created_at AS "createdAt", v.created_by AS "createdBy", v.host_user_id AS "hostUserId"
            FROM visitor_transactions v
            JOIN persons p ON p.person_id = v.person_id
            JOIN sites s ON s.site_id = v.site_id
@@ -277,13 +276,14 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
           LIMIT $5 OFFSET $6`,
         [q.status ?? null, q.siteId ?? null, siteScope(user), q.search?.replace(/[%_\\]/g, m => `\\${m}`) ?? null, q.limit, q.offset, user.userId]
       );
-      return withTotal(rows, q, () =>
+      return pageWithCappedTotal(rows, q, cap =>
         tx.query(
-          `SELECT count(*)::int AS n FROM visitor_transactions v JOIN persons p ON p.person_id = v.person_id
+          `SELECT count(*)::int AS n FROM (SELECT 1 FROM visitor_transactions v JOIN persons p ON p.person_id = v.person_id
             WHERE ($1::text IS NULL OR v.status = $1) AND ($2::uuid IS NULL OR v.site_id = $2)
               AND ($3::uuid[] IS NULL OR v.site_id = ANY($3) OR v.host_user_id = $5)
-              AND ($4::text IS NULL OR p.display_name ILIKE '%' || $4 || '%' OR v.reference_number ILIKE '%' || $4 || '%')`,
-          [q.status ?? null, q.siteId ?? null, siteScope(user), q.search?.replace(/[%_\\]/g, m => `\\${m}`) ?? null, user.userId]
+              AND ($4::text IS NULL OR p.display_name ILIKE '%' || $4 || '%' OR v.reference_number ILIKE '%' || $4 || '%')
+            LIMIT $6) x`,
+          [q.status ?? null, q.siteId ?? null, siteScope(user), q.search?.replace(/[%_\\]/g, m => `\\${m}`) ?? null, user.userId, cap]
         )
       );
     })
@@ -528,24 +528,24 @@ Reference ${ref}. Open "My approvals" in VMS to approve or reject the visit.`,
         search: z.string().trim().max(100).optional(),
         from: z.string().datetime({ offset: true }).optional(),
       }).parse(request.query);
-      const where = `($1::text IS NULL OR a.entity_id = $1)
+      const filters = `($1::text IS NULL OR a.entity_id = $1)
             AND ($5::timestamptz IS NULL OR a."timestamp" >= $5)
             AND ($2::text IS NULL OR a.entity_type = $2)
-            AND ($3::text IS NULL OR a.action = $3)
+            AND ($3::text IS NULL OR a.action = $3)`;
+      const where = `${filters}
             AND ($4::text IS NULL OR a.entity_id ILIKE '%' || $4 || '%' OR u.full_name ILIKE '%' || $4 || '%' OR u.username::text ILIKE '%' || $4 || '%')`;
       const params = [q.entityId ?? null, q.entityType ?? null, q.action ?? null, q.search?.replace(/[%_\\]/g, m => `\\${m}`) ?? null, q.from ?? null];
       const { rows } = await tx.query(
         `SELECT a.audit_id AS "id", a."timestamp", a.actor_id AS "actorId", u.full_name AS "actorName", a.actor_role AS "actorRole",
-                a.action, a.entity_type AS "entityType", a.entity_id AS "entityId", a.request_id AS "requestId", a.reason,
-                count(*) OVER()::int AS "total"
+                a.action, a.entity_type AS "entityType", a.entity_id AS "entityId", a.request_id AS "requestId", a.reason
            FROM audit_logs a LEFT JOIN users u ON u.user_id::text = a.actor_id
           WHERE ${where}
           ORDER BY a."timestamp" DESC LIMIT $6 OFFSET $7`,
         [...params, q.limit, q.offset]
       );
-      return withTotal(rows, q, () =>
-        tx.query(`SELECT count(*)::int AS n FROM audit_logs a LEFT JOIN users u ON u.user_id::text = a.actor_id WHERE ${where}`, params)
-      );
+      // The joined user matters for counting only when searching by name.
+      const counted = q.search ? `audit_logs a LEFT JOIN users u ON u.user_id::text = a.actor_id WHERE ${where}` : `audit_logs a WHERE ${filters} AND $4::text IS NULL`;
+      return pageWithCappedTotal(rows, q, cap => tx.query(`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${counted} LIMIT $6) x`, [...params, cap]));
     })
   );
 }

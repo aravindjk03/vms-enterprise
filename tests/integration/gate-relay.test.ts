@@ -175,6 +175,28 @@ describe('Gate barrier relay (API + PostgreSQL + stand-in controller)', { skip: 
     }
   });
 
+  it('a burst of granted events (bulk import, shift change) does not take every database connection', async () => {
+    await env.app.gateRelay.listen();
+    const pool = env.appDb as unknown as { waitingCount: number; totalCount: number };
+    // 3,000 granted events in one statement: 3,000 notifications at once. They are old, so none opens a barrier.
+    await env.owner.query(
+      `INSERT INTO gate_events (tenant_id, site_id, gate_id, source_domain, source_transaction_id, event_type, result, actor_id, event_timestamp)
+       SELECT $1, $2, $3, 'VISITOR', 'BULK-' || g, 'ENTRY', 'GRANTED', 'x', now() - interval '1 hour' FROM generate_series(1, 3000) g`,
+      [T, DETROIT, DETROIT_GATE]
+    );
+    let worstWaiting = 0;
+    const end = Date.now() + 1500;
+    const started = Date.now();
+    const me = admin.get('/api/v1/auth/me');
+    while (Date.now() < end) {
+      worstWaiting = Math.max(worstWaiting, pool.waitingCount);
+      await new Promise(r => setTimeout(r, 10));
+    }
+    assert.equal((await me).statusCode, 200);
+    assert.ok(Date.now() - started < 5000);
+    assert.ok(worstWaiting < 20, `requests waiting for a database connection: ${worstWaiting}`);
+  });
+
   it('rotating the secret takes effect at once; deactivated controllers are not used', async () => {
     const rotated = await admin.put(`/api/v1/gate-devices/${deviceId}`, { gateId: DETROIT_GATE, deviceCode: 'DET-G1-BARRIER', endpointUrl: url, rotateSecret: true });
     const oldSecret = secret;

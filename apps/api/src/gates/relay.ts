@@ -24,6 +24,8 @@ import { withTenant, type Db } from '../db.js';
 import { decryptSecret, deriveMfaKey } from '../security/totp.js';
 
 export const COMMAND_TTL_SECONDS = 15;
+const RELAY_CONCURRENCY = 4;
+const RELAY_BACKLOG = 500;
 export const GRANTED_CHANNEL = 'vms_gate_granted';
 
 export function signGateCommand(secret: string, timestamp: string, body: string): string {
@@ -68,6 +70,14 @@ export class GateRelay {
   private readonly key: Buffer;
   private listener: pg.Client | null = null;
   private stopped = false;
+  /**
+   * Granted events waiting to be looked at. A burst (a bulk import, a crowd at shift change) must not take every
+   * database connection: at most RELAY_CONCURRENCY run at once, and past RELAY_BACKLOG the oldest are dropped —
+   * by then they are older than a barrier command may be (COMMAND_TTL_SECONDS) and would be skipped anyway.
+   */
+  private readonly queue: Array<{ t: string; e: string }> = [];
+  private running = 0;
+  private dropped = 0;
 
   constructor(
     private readonly db: Db,
@@ -199,6 +209,29 @@ export class GateRelay {
     });
   }
 
+  private enqueue(t: string, e: string): void {
+    this.queue.push({ t, e });
+    if (this.queue.length > RELAY_BACKLOG) {
+      this.queue.shift();
+      if (this.dropped++ === 0) this.log?.warn('gate relay is behind: older granted events were skipped (too old to open a barrier)');
+    }
+    this.drain();
+  }
+
+  private drain(): void {
+    while (this.running < RELAY_CONCURRENCY && this.queue.length && !this.stopped) {
+      const next = this.queue.shift()!;
+      this.running++;
+      void this.onGranted(next.t, next.e)
+        .catch(err => this.log?.error({ err }, 'automatic gate opening failed'))
+        .finally(() => {
+          this.running--;
+          if (!this.queue.length) this.dropped = 0;
+          this.drain();
+        });
+    }
+  }
+
   /** Listens for granted gate events (sent by the database after commit). Reconnects on failure. */
   async listen(): Promise<void> {
     if (this.stopped) return;
@@ -221,7 +254,7 @@ export class GateRelay {
       } catch {
         return;
       }
-      if (p.t && p.e) void this.onGranted(p.t, p.e).catch(err => this.log?.error({ err }, 'automatic gate opening failed'));
+      if (typeof p.t === 'string' && typeof p.e === 'string') this.enqueue(p.t, p.e);
     });
     try {
       await client.connect();
@@ -236,6 +269,7 @@ export class GateRelay {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.queue.length = 0;
     await this.listener?.end().catch(() => undefined);
     this.listener = null;
   }

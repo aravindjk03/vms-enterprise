@@ -395,7 +395,7 @@ export async function registerScheduleRoutes(app: FastifyInstance, ctx: RouteCon
              + (SELECT count(*) FROM service_work_orders WHERE status = 'PENDING_APPROVAL' AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "pendingApprovals",
            (SELECT count(*) FROM service_work_orders WHERE status IN ('APPROVED','SCHEDULED') AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "scheduledWork",
            (SELECT count(DISTINCT a.technician_id) FROM service_assignments a JOIN service_work_orders w ON w.work_order_id = a.work_order_id
-             WHERE a.status = 'ASSIGNED' AND a.planned_start::date = current_date AND ($1::uuid[] IS NULL OR w.site_id = ANY($1)))::int AS "techniciansExpectedToday",
+             WHERE a.status = 'ASSIGNED' AND a.planned_start >= current_date AND a.planned_start < current_date + 1 AND ($1::uuid[] IS NULL OR w.site_id = ANY($1)))::int AS "techniciansExpectedToday",
            (SELECT count(*) FROM service_work_orders WHERE status IN ('IN_PROGRESS','ON_HOLD') AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "workInProgress",
            (SELECT count(*) FROM service_work_orders WHERE scheduled_end < now() AND status IN ('PENDING_APPROVAL','APPROVED','SCHEDULED','IN_PROGRESS','ON_HOLD')
              AND ($1::uuid[] IS NULL OR site_id = ANY($1)))::int AS "overdueWork",

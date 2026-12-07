@@ -200,5 +200,25 @@ export async function withTotal(
   return { items: rows.map(({ total: _t, ...r }) => r), total, limit: q.limit, offset: q.offset };
 }
 
+/** Matching rows counted exactly before a list reports "COUNT_CAP or more". */
+export const COUNT_CAP = 10_000;
+
+/**
+ * Paging for logs that grow without bound (audit log, gate events). A window count (count(*) OVER()) makes
+ * PostgreSQL read every matching row to show one page; here the page is read on its own and the matching rows
+ * are counted only up to a cap (always past the requested page, so "next" keeps working). `totalCapped` says
+ * the true number is larger.
+ */
+export async function pageWithCappedTotal(
+  rows: Array<Record<string, unknown>>,
+  q: { limit: number; offset: number },
+  countUpTo: (cap: number) => Promise<{ rows: Array<{ n: number }> }>
+) {
+  const cap = Math.max(COUNT_CAP, q.offset + q.limit * 2);
+  const full = rows.length === q.limit;
+  const n = !full && (rows.length || q.offset === 0) ? q.offset + rows.length : (await countUpTo(cap + 1)).rows[0].n;
+  return { items: rows, total: Math.min(n, cap), totalCapped: n > cap, limit: q.limit, offset: q.offset };
+}
+
 /** A reason for a status change: required, trimmed, bounded. */
 export const Reason = z.string().trim().min(3, 'Give a reason (at least 3 characters).').max(1000);

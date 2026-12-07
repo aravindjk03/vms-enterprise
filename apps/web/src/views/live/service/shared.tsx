@@ -37,7 +37,7 @@ export function usePagedList<T>(basePath: string, filters: Record<string, string
   const [paging, setPaging] = useState({ key: filterKey, page: 1 });
   const page = paging.key === filterKey ? paging.page : 1;
   const setPage = useCallback((next: number) => setPaging({ key: filterKey, page: next }), [filterKey]);
-  const [data, setData] = useState<{ items: T[]; total: number } | null>(null);
+  const [data, setData] = useState<{ items: T[]; total: number; totalCapped?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const latest = useRef(0);
@@ -53,7 +53,7 @@ export function usePagedList<T>(basePath: string, filters: Record<string, string
     setLoading(true);
     setError(null);
     try {
-      const result = await apiRequest<{ items: T[]; total: number }>(path);
+      const result = await apiRequest<{ items: T[]; total: number; totalCapped?: boolean }>(path);
       if (seq === latest.current) setData(result);
     } catch (err) {
       if (seq === latest.current) setError(describeError(err));

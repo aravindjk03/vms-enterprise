@@ -163,8 +163,9 @@ export async function registerAssistantRoutes(app: FastifyInstance, ctx: RouteCo
 
   app.post('/api/v1/assistant/ask', async request => {
     const s = settings();
-    const body = Ask.parse(request.body);
+    // Who is asking comes first: anonymous callers get 401, never a validation answer.
     const user = await ctx.asUser(request, async (_tx, u) => u);
+    const body = Ask.parse(request.body);
     if (!s.enabled) throw new HttpError(503, 'AI_NOT_CONFIGURED', 'The assistant is not switched on. An administrator sets ANTHROPIC_API_KEY on the server.');
     if (!ctx.rateLimiter.checkRateLimit(`assistant:${user.userId}`, 'AI').allowed) {
       throw new HttpError(429, 'RATE_LIMITED', 'You have asked a lot of questions this hour. Please try again later.');

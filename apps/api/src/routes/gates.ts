@@ -125,14 +125,14 @@ export async function registerGateDeviceRoutes(app: FastifyInstance, ctx: RouteC
   );
 
   app.post('/api/v1/gates/:id/open', async request => {
-    const body = OpenBody.parse(request.body);
-    const { user, gate } = await ctx.asUser(request, async (tx, user) => {
+    const { user, gate, body } = await ctx.asUser(request, async (tx, user) => {
       authorize(user, 'GATE_ACTUATE');
+      const body = OpenBody.parse(request.body);
       if (!ctx.rateLimiter.checkRateLimit(`gate-open:${user.userId}`, 'DEFAULT').allowed) throw new HttpError(429, 'RATE_LIMITED', 'Too many barrier commands. Please wait a minute.');
       const gate = await loadGate(tx, user, (request.params as { id: string }).id);
       requireSite(user, gate.site_id);
       if (!gate.is_active) throw new HttpError(409, 'GATE_INACTIVE', 'This gate is not in use.');
-      return { user, gate };
+      return { user, gate, body };
     });
     const result = await relay.command({
       tenantId: user.tenantId, gateId: gate.gate_id, direction: body.direction, trigger: 'MANUAL', reason: body.reason,

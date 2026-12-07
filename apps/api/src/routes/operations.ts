@@ -11,7 +11,7 @@ import { z } from 'zod';
 import type { RouteContext } from '../app.js';
 import { authorize, can, permissionOnlyFrom, type AuthenticatedUser } from '../context.js';
 import { HttpError } from '../errors.js';
-import { DateOnly, Paging, requireSite, siteScope, Uuid, withTotal } from './service/common.js';
+import { DateOnly, pageWithCappedTotal, Paging, requireSite, siteScope, Uuid, withTotal } from './service/common.js';
 
 /** Gate supervisors and emergency coordinators may see who is inside. */
 function canSeePresence(user: AuthenticatedUser): boolean {
@@ -39,14 +39,13 @@ export async function registerOperationsRoutes(app: FastifyInstance, ctx: RouteC
       const params = [q.siteId ?? null, siteScope(user), q.gateId ?? null, q.result ?? null, q.domain ?? null, q.from ?? null];
       const { rows } = await tx.query(
         `WITH page AS (
-           SELECT e.*, count(*) OVER()::int AS total FROM gate_events e
+           SELECT e.* FROM gate_events e
             WHERE ${where} ORDER BY e.event_timestamp DESC LIMIT $7 OFFSET $8)
          SELECT page.event_id AS "id", page.event_timestamp AS "timestamp", page.event_type AS "eventType", page.result,
                 page.reason, page.source_domain AS "domain", page.source_transaction_id AS "sourceId",
                 g.name AS "gateName", s.name AS "siteName", u.full_name AS "operatorName",
                 coalesce(vp.display_name, wp.display_name, me.supplier_name) AS "subjectName",
-                coalesce(v.reference_number, cw.badge_number, me.reference_number) AS "subjectRef",
-                page.total AS "total"
+                coalesce(v.reference_number, cw.badge_number, me.reference_number) AS "subjectRef"
            FROM page
            JOIN gates g ON g.gate_id = page.gate_id
            JOIN sites s ON s.site_id = page.site_id
@@ -59,7 +58,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, ctx: RouteC
           ORDER BY page.event_timestamp DESC`,
         [...params, q.limit, q.offset]
       );
-      return withTotal(rows, q, () => tx.query(`SELECT count(*)::int AS n FROM gate_events e WHERE ${where}`, params));
+      return pageWithCappedTotal(rows, q, cap => tx.query(`SELECT count(*)::int AS n FROM (SELECT 1 FROM gate_events e WHERE ${where} LIMIT $7) x`, [...params, cap])
+      );
     })
   );
 

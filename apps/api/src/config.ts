@@ -21,6 +21,10 @@ export interface ApiConfig {
   loginRateLimitPerMinute: number;
   /** Sign-in attempts allowed per minute from one network address (an office NAT or proxy is one address). */
   loginRateLimitPerIpPerMinute?: number;
+  /** Signed-in API requests per minute, per user (anonymous requests: per network address). */
+  apiRateLimitPerMinute?: number;
+  /** Password-reset messages per account in 15 minutes. */
+  resetRateLimitPer15Minutes?: number;
   lockoutMinutes: number;
   corsAllowedOrigins: string[];
   webDistDir?: string;
@@ -79,6 +83,8 @@ export function loadApiConfig(): ApiConfig {
     maxFailedLogins: int('AUTH_MAX_FAILED_ATTEMPTS', 5),
     loginRateLimitPerMinute: int('RATE_LIMIT_LOGIN_MAX', 10),
     loginRateLimitPerIpPerMinute: int('RATE_LIMIT_LOGIN_IP_MAX', 100),
+    apiRateLimitPerMinute: int('RATE_LIMIT_API_MAX', 600),
+    resetRateLimitPer15Minutes: int('RATE_LIMIT_PASSWORD_RESET_MAX', 3),
     lockoutMinutes: int('AUTH_LOCKOUT_DURATION_MINUTES', 15),
     corsAllowedOrigins: (process.env['CORS_ALLOWED_ORIGINS'] || '')
       .split(',')

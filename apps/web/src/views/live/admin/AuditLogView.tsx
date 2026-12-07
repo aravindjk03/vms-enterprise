@@ -137,7 +137,7 @@ export const AuditLogView: React.FC = () => {
       <PageHeader
         title="Audit log"
         subtitle="Every sign-in and every change, with who made it and why. Entries cannot be edited or deleted."
-        meta={list.data ? <Chip>{list.data.total.toLocaleString()} entries</Chip> : undefined}
+        meta={list.data ? <Chip>{list.data.total.toLocaleString()}{list.data.totalCapped ? "+" : ""} entries</Chip> : undefined}
         actions={
           <button type="button" style={buttonStyle()} onClick={() => void list.reload()}>
             <RefreshCw size={15} style={list.loading ? { animation: 'spin 1s linear infinite' } : undefined} /> Refresh

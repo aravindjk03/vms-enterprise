@@ -90,11 +90,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   const rateLimiter = new RateLimiter({
-    DEFAULT: { limit: 600, windowMs: 60_000 },
+    DEFAULT: { limit: config.apiRateLimitPerMinute ?? 600, windowMs: 60_000 },
     LOGIN: { limit: config.loginRateLimitPerMinute, windowMs: 60_000 },
     LOGIN_IP: { limit: config.loginRateLimitPerIpPerMinute ?? 100, windowMs: 60_000 },
     // Password-reset e-mails per account: a few per quarter hour, so nobody can flood an inbox.
-    OTP: { limit: 3, windowMs: 15 * 60_000 },
+    OTP: { limit: config.resetRateLimitPer15Minutes ?? 3, windowMs: 15 * 60_000 },
     // Assistant questions per user: each one is a paid model call.
     AI: { limit: 30, windowMs: 60 * 60_000 },
   });
@@ -172,6 +172,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
       return reply.code(status).send({ error: { code: 'BAD_REQUEST', message: 'Malformed request.', requestId: request.id } });
+    }
+    // Every database connection busy (pool wait timed out): a temporary overload, so ask the client to retry.
+    if (err instanceof Error && /timeout exceeded when trying to connect|Connection terminated due to connection timeout/.test(err.message)) {
+      request.log.warn('database pool exhausted; answered 503');
+      return reply.code(503).header('Retry-After', '2').send({ error: { code: 'SERVICE_BUSY', message: 'The service is busy. Please try again in a moment.', requestId: request.id } });
     }
     request.log.error({ err }, 'unhandled error');
     return reply.code(500).send({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.', requestId: request.id } });
