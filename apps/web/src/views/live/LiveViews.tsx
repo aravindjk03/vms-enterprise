@@ -662,6 +662,8 @@ const RegisterVisitorForm: React.FC<{ user: SessionUser; onClose: () => void; on
     firstName: '',
     lastName: '',
     companyName: '',
+    email: '',
+    phone: '',
     siteId: user.defaultSiteId ?? '',
     hostUserId: '',
     scheduledStart: toLocalInput(nextHour),
@@ -695,6 +697,8 @@ const RegisterVisitorForm: React.FC<{ user: SessionUser; onClose: () => void; on
         body: {
           ...form,
           companyName: form.companyName || undefined,
+          email: form.email.trim() || undefined,
+          phone: form.phone.trim() || undefined,
           scheduledStart: new Date(form.scheduledStart).toISOString(),
           scheduledEnd: new Date(form.scheduledEnd).toISOString(),
         },
@@ -725,6 +729,12 @@ const RegisterVisitorForm: React.FC<{ user: SessionUser; onClose: () => void; on
         </Field>
         <Field label="Company">
           <input style={inputStyle} value={form.companyName} onChange={set('companyName')} maxLength={255} />
+        </Field>
+        <Field label="E-mail (gets the confirmation)">
+          <input type="email" style={inputStyle} value={form.email} onChange={set('email')} maxLength={255} autoComplete="off" placeholder="optional" />
+        </Field>
+        <Field label="Mobile (with country code)">
+          <input type="tel" style={inputStyle} value={form.phone} onChange={set('phone')} maxLength={32} autoComplete="off" placeholder="optional, e.g. +1 313 555 0100" />
         </Field>
         <Field label="Site">
           <select style={inputStyle} value={form.siteId} onChange={set('siteId')} required>

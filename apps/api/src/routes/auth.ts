@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ROLE_PERMISSIONS } from '@vms/permissions';
@@ -18,6 +19,8 @@ import {
   otpauthUrl,
   verifyTotp,
 } from '../security/totp.js';
+import { queueMessage } from '../notifications/index.js';
+import { publicBaseUrl } from '../util/publicUrl.js';
 
 const REFRESH_COOKIE = 'vms_rt';
 const SESSION_HINT_COOKIE = 'vms_session';
@@ -39,6 +42,19 @@ const SecondFactorSchema = z.object({
   challenge: z.string().min(10).max(2048),
   code: z.string().trim().min(6).max(32),
 });
+const ResetRequestSchema = z.object({
+  tenantCode: z.string().trim().min(2).max(32),
+  identifier: z.string().trim().min(2).max(255),
+});
+const ResetConfirmSchema = z.object({
+  token: z.string().trim().regex(/^[A-Za-z0-9_-]{43}$/, 'Invalid link.'),
+  newPassword: z.string().min(1).max(256),
+});
+/** How long a password-reset link works. */
+const RESET_TTL_MINUTES = 30;
+const RESET_SENT = 'If an account with those details exists and has an e-mail address, a link to choose a new password has been sent. It works for 30 minutes.';
+const hashResetToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
 const PasswordOnly = z.object({ currentPassword: z.string().min(1).max(256) });
 const CodeOnly = z.object({ code: z.string().trim().min(6).max(32) });
 const PasswordAndCode = PasswordOnly.extend({ code: z.string().trim().min(6).max(32) });
@@ -418,6 +434,131 @@ export async function registerAuthRoutes(app: FastifyInstance, ctx: RouteContext
       return describeUser({ ...user, mustChangePassword: false });
     })
   );
+
+  // ---------------------------------------------------------------------------
+  // Forgotten password: a single-use link by e-mail. The answer never says whether the account exists.
+  // ---------------------------------------------------------------------------
+  app.post('/api/v1/auth/password-reset', async (request, reply) => {
+    const body = ResetRequestSchema.parse(request.body);
+    if (!ctx.rateLimiter.checkRateLimit(`reset-ip:${request.ip}`, 'LOGIN_IP').allowed) {
+      throw new HttpError(429, 'RATE_LIMITED', 'Too many requests. Please wait a minute and try again.');
+    }
+    const base = publicBaseUrl(request, config.env);
+    if (!base) {
+      request.log.error('password reset requested but PUBLIC_BASE_URL is not set; no link can be sent');
+      throw new HttpError(503, 'RESET_NOT_AVAILABLE', 'Password reset by e-mail is not set up. Ask your administrator for a temporary password.');
+    }
+    reply.code(202);
+    // Per account: a few e-mails per quarter hour. Over the limit the answer is the same, and nothing is sent.
+    if (!ctx.rateLimiter.checkRateLimit(`reset:${body.tenantCode}:${body.identifier.toLowerCase()}`, 'OTP').allowed) {
+      return { message: RESET_SENT };
+    }
+    const { rows } = await db.query<{ user_id: string; tenant_id: string; username: string; full_name: string; email: string; usable: boolean }>(
+      'SELECT * FROM auth_lookup_reset_target($1, $2)',
+      [body.tenantCode, body.identifier]
+    );
+    const target = rows[0];
+    // Also per account (a username and an e-mail address name the same person).
+    if (target && !ctx.rateLimiter.checkRateLimit(`reset-user:${target.user_id}`, 'OTP').allowed) {
+      return { message: RESET_SENT };
+    }
+    if (!target || !target.usable || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target.email)) {
+      request.log.info({ tenant: body.tenantCode }, 'password reset for unknown or unusable account');
+      return { message: RESET_SENT };
+    }
+    const token = randomBytes(32).toString('base64url');
+    await withTenant(db, target.tenant_id, async tx => {
+      // A new link replaces any earlier one.
+      await tx.query('UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [target.user_id]);
+      await tx.query(
+        `INSERT INTO password_reset_tokens (tenant_id, user_id, token_hash, expires_at, requested_ip)
+         VALUES ($1, $2, $3, now() + make_interval(mins => $4), $5)`,
+        [target.tenant_id, target.user_id, hashResetToken(token), RESET_TTL_MINUTES, request.ip]
+      );
+      await queueMessage(
+        tx,
+        target.tenant_id,
+        'EMAIL',
+        target.email,
+        {
+          kind: 'PASSWORD_RESET',
+          relatedType: 'USER',
+          relatedId: target.user_id,
+          sensitive: true,
+          subject: 'Choose a new VMS password',
+          body:
+            `Hello ${target.full_name},\n\nsomeone (hopefully you) asked to reset the password of your VMS account "${target.username}" ` +
+            `(organization code ${body.tenantCode}).\n\nOpen this link within ${RESET_TTL_MINUTES} minutes to choose a new password:\n` +
+            `${base}/#/reset-password/${token}\n\nThe link works once. If you did not ask for this, ignore this e-mail; your password stays the same.`,
+        },
+        target.user_id
+      );
+      await writeAudit(tx, {
+        tenantId: target.tenant_id, actorId: target.user_id, actorRole: 'UNAUTHENTICATED', action: 'PASSWORD_RESET_REQUESTED',
+        entityType: 'USER', entityId: target.user_id, requestId: request.id,
+      });
+    });
+    return { message: RESET_SENT };
+  });
+
+  app.post('/api/v1/auth/password-reset/confirm', async request => {
+    const body = ResetConfirmSchema.parse(request.body);
+    if (!ctx.rateLimiter.checkRateLimit(`reset-ip:${request.ip}`, 'LOGIN_IP').allowed) {
+      throw new HttpError(429, 'RATE_LIMITED', 'Too many attempts. Please wait a minute and try again.');
+    }
+    const invalid = () => new HttpError(400, 'RESET_LINK_INVALID', 'This link has expired or was already used. Ask for a new one.');
+    const { rows } = await db.query<{ token_id: string; tenant_id: string; user_id: string; expires_at: Date; used_at: Date | null }>(
+      'SELECT * FROM auth_lookup_reset_token($1)',
+      [hashResetToken(body.token)]
+    );
+    const t = rows[0];
+    if (!t || t.used_at || t.expires_at.getTime() < Date.now()) throw invalid();
+    await withTenant(db, t.tenant_id, async tx => {
+      // Claim the token first: two parallel requests with the same link cannot both succeed.
+      const claim = await tx.query('UPDATE password_reset_tokens SET used_at = now() WHERE token_id = $1 AND used_at IS NULL AND expires_at > now()', [t.token_id]);
+      if (!claim.rowCount) throw invalid();
+      const u = await tx.query<{ username: string; is_active: boolean; status: string; password_hash: string | null }>(
+        `SELECT u.username, u.is_active, u.status, c.password_hash FROM users u LEFT JOIN user_credentials c ON c.user_id = u.user_id
+          WHERE u.user_id = $1 FOR UPDATE OF u`,
+        [t.user_id]
+      );
+      const user = u.rows[0];
+      if (!user || !user.is_active || user.status !== 'ACTIVE') throw invalid();
+      const problems = passwordPolicyErrors(body.newPassword);
+      if (problems.length) throw new HttpError(400, 'PASSWORD_POLICY', problems.join(' '));
+      if (body.newPassword.toLowerCase().includes(user.username.toLowerCase())) {
+        throw new HttpError(400, 'PASSWORD_POLICY', 'The password must not contain your username.');
+      }
+      const recent = await tx.query<{ password_hash: string }>(
+        'SELECT password_hash FROM user_password_history WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2',
+        [t.user_id, PASSWORD_HISTORY_LIMIT]
+      );
+      for (const old of [user.password_hash, ...recent.rows.map(r => r.password_hash)]) {
+        if (old && (await verifyPasswordAsync(body.newPassword, old))) {
+          throw new HttpError(400, 'PASSWORD_REUSED', `Choose a password you have not used for your last ${PASSWORD_HISTORY_LIMIT} changes.`);
+        }
+      }
+      const hash = await hashPasswordAsync(body.newPassword);
+      await tx.query(
+        `INSERT INTO user_credentials (user_id, tenant_id, password_hash, must_change_password, password_changed_at)
+         VALUES ($1, $2, $3, FALSE, now())
+         ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, must_change_password = FALSE,
+                password_changed_at = now(), failed_attempts = 0, locked_until = NULL, updated_at = now()`,
+        [t.user_id, t.tenant_id, hash]
+      );
+      await tx.query(
+        `INSERT INTO user_password_history (tenant_id, user_id, password_hash, set_by, reason) VALUES ($1, $2, $3, $2, 'EMAIL_RESET')`,
+        [t.tenant_id, t.user_id, hash]
+      );
+      // Everyone signed in with the old password is signed out. Two-step verification is unchanged.
+      await tx.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [t.user_id]);
+      await writeAudit(tx, {
+        tenantId: t.tenant_id, actorId: t.user_id, actorRole: 'UNAUTHENTICATED', action: 'PASSWORD_RESET_BY_EMAIL',
+        entityType: 'USER', entityId: t.user_id, requestId: request.id,
+      });
+    });
+    return { message: 'Your password has been changed. Sign in with the new password.' };
+  });
 
   // ---------------------------------------------------------------------------
   // Two-step verification, managed by the user. Changes need the current password (and, to turn it

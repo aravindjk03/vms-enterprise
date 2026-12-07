@@ -138,6 +138,24 @@ export async function login(tenantCode: string, username: string, password: stri
   return body.user;
 }
 
+/** A request that needs no session (password reset, passkey and SSO sign-in steps). */
+export async function publicPost<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as T;
+}
+
+/** Stores the access token of a session started outside `login` (passkey, single sign-on). */
+export function adoptSession(body: { accessToken: string; user: SessionUser }): SessionUser {
+  accessToken = body.accessToken;
+  return body.user;
+}
+
 /** Second sign-in step: a code from the authenticator app or a recovery code. */
 export async function verifySecondFactor(challenge: string, code: string): Promise<SessionUser> {
   const res = await fetch(`${API_BASE}/api/v1/auth/login/verify`, {

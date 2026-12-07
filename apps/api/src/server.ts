@@ -2,7 +2,7 @@ import { buildApp } from './app.js';
 import { loadApiConfig } from './config.js';
 import { assertRuntimeRoleIsRestricted, createPool } from './db.js';
 import { OutboxWorker } from './jobs/outbox-worker.js';
-import { captureTransportActivity, TRANSPORT_CAPTURED_EVENT } from './jobs/esg-capture.js';
+import { OUTBOX_HANDLERS } from './jobs/handlers.js';
 
 async function main(): Promise<void> {
   const config = loadApiConfig();
@@ -17,8 +17,9 @@ async function main(): Promise<void> {
     app.log.warn('MFA_ENCRYPTION_KEY is not set: two-step verification secrets are encrypted with a key derived from JWT_SECRET, so rotating JWT_SECRET will require users to set up two-step verification again.');
   }
 
-  // Durable background processing (GHG activity capture). Disable per instance with OUTBOX_WORKER_ENABLED=false.
-  const worker = new OutboxWorker(db, { [TRANSPORT_CAPTURED_EVENT]: captureTransportActivity }, { logger: app.log });
+  // Durable background processing (GHG activity capture, e-mail and SMS delivery). Disable per instance with
+  // OUTBOX_WORKER_ENABLED=false.
+  const worker = new OutboxWorker(db, OUTBOX_HANDLERS, { logger: app.log });
   if (process.env['OUTBOX_WORKER_ENABLED'] !== 'false') worker.start(Number(process.env['OUTBOX_WORKER_INTERVAL_MS'] || 5000));
 
   const shutdown = async (signal: string) => {

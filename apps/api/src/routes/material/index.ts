@@ -25,6 +25,8 @@ import { GENESIS_HASH, chainHash, sha256Hex, signHash, signingKey, verificationC
 import { siteToday } from '../contractor.js';
 import { DateOnly, Paging, audit, isTenantWideRole, likePattern, referenceNumber, requireSite, siteScope, Uuid } from '../service/common.js';
 import { buildEntryDocument, type SealArt } from './document.js';
+import { notifyUser } from '../../notifications/index.js';
+import { publicBaseUrl } from '../../util/publicUrl.js';
 
 const forbidden = () => new HttpError(403, 'FORBIDDEN', 'You do not have permission to perform this action.');
 const need = (user: AuthenticatedUser, ...any: string[]) => {
@@ -373,9 +375,16 @@ interface NewEntry {
   photo: { mimeType: string; bytes: Buffer } | null;
 }
 
-function publicBase(request: FastifyRequest): string {
-  const configured = process.env['PUBLIC_BASE_URL'];
-  if (configured) return configured.replace(/\/+$/, '');
+let publicUrlWarned = false;
+function publicBase(request: FastifyRequest, env: string): string {
+  const configured = publicBaseUrl(request, env);
+  if (configured) return configured;
+  // Production without PUBLIC_BASE_URL: the signed-in guard's own address is used for the QR link (the
+  // record itself is verified by its code and signature, not by the link), and the operator is told.
+  if (!publicUrlWarned) {
+    request.log.warn('PUBLIC_BASE_URL is not set: QR codes on stamped documents use the address of the request.');
+    publicUrlWarned = true;
+  }
   return `${request.protocol}://${request.host}`;
 }
 
@@ -462,7 +471,7 @@ async function recordEntry(tx: Tx, user: AuthenticatedUser, request: FastifyRequ
     chainSeq: seq,
     recordHash,
     verificationCode: row.verification_code,
-    verifyUrl: `${publicBase(request)}/#/verify/${row.verification_code}`,
+    verifyUrl: `${publicBase(request, process.env['NODE_ENV'] || 'production')}/#/verify/${row.verification_code}`,
     direction: row.direction,
     decision: row.decision,
     reason: row.reason,
@@ -507,6 +516,23 @@ async function recordEntry(tx: Tx, user: AuthenticatedUser, request: FastifyRequ
   }
   if (e.expectedId) {
     await tx.query(`UPDATE material_expected_deliveries SET status = 'ARRIVED', updated_at = now() WHERE expected_id = $1 AND status = 'EXPECTED'`, [e.expectedId]);
+    // Whoever announced the delivery hears what the gate decided (stores act on a held or refused truck).
+    const announced = await tx.query<{ created_by: string; reference_number: string }>(
+      'SELECT created_by, reference_number FROM material_expected_deliveries WHERE expected_id = $1',
+      [e.expectedId]
+    );
+    const a = announced.rows[0];
+    if (a && a.created_by !== user.userId) {
+      const what = e.decision === 'APPROVED' ? 'was let in' : e.decision === 'WAITLIST' ? 'is waiting outside the gate' : 'was sent back';
+      await notifyUser(tx, user.tenantId, a.created_by, {
+        kind: `MATERIAL_${e.decision}`,
+        relatedType: 'MATERIAL_GATE_ENTRY',
+        relatedId: row.entry_id,
+        subject: `Delivery from ${e.supplierName} ${what}`,
+        body: `The delivery you announced (${a.reference_number}) from ${e.supplierName}${e.poNumber ? `, PO ${e.poNumber}` : ''} ${what}.${e.reason ? `\nReason: ${e.reason}` : ''}\nGate record ${row.reference_number}, decided by ${row.decided_by_name}.`,
+        sms: `VMS: delivery from ${e.supplierName} ${what}.${e.reason ? ` ${e.reason}` : ''}`,
+      });
+    }
   }
   await audit(tx, user, request.id, `MATERIAL_ENTRY_${e.decision}`, 'MATERIAL_GATE_ENTRY', row.entry_id, {
     after: { reference: row.reference_number, decision: row.decision, supplier: row.supplier_name, po: row.po_number, invoice: row.invoice_number },

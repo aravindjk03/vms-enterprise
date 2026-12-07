@@ -85,6 +85,7 @@ import { LiveDashboard } from './views/live/Dashboard.js';
 import { UsersView } from './views/live/admin/UsersView.js';
 import { RolesView } from './views/live/admin/RolesView.js';
 import { SecurityView } from './views/live/admin/SecurityView.js';
+import { NotificationsView } from './views/live/admin/NotificationsView.js';
 import { AuditLogView } from './views/live/admin/AuditLogView.js';
 import { ServiceModule, serviceNavFor } from './views/live/service/ServiceModule.js';
 import { FRONT_LINE_ROLES, screenInScope, seesPreviewScreens } from './views/live/roleScope.js';
@@ -148,6 +149,8 @@ export interface AppProps {
     onChangePassword: () => void;
     onTwoStep: () => void;
     onDevices: () => void;
+    onNotifications?: () => void;
+    onPasskeys?: () => void;
   };
   /** Demo build: the demo account the visitor signed in with (sample data, no API). */
   demo?: {
@@ -201,6 +204,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
     { route: '/admin/users', label: 'Users', anyOf: ['USER_MANAGE'] },
     { route: '/admin/roles', label: 'Roles & permissions', anyOf: ['USER_MANAGE'] },
     { route: '/admin/security', label: 'Sign-in security', anyOf: ['USER_MANAGE'] },
+    { route: '/admin/notifications', label: 'Notifications', anyOf: ['USER_MANAGE'] },
     { route: '/admin/audit', label: 'Audit log', anyOf: ['AUDIT_LOG_READ'] },
   ],
 };
@@ -778,6 +782,7 @@ export const App: React.FC<AppProps> = ({
     if (activeRoute === '/admin/users') return <UsersView user={user} />;
     if (activeRoute === '/admin/roles') return <RolesView />;
     if (activeRoute === '/admin/security') return <SecurityView onSetUpTwoStep={session?.onTwoStep} />;
+    if (activeRoute === '/admin/notifications' && session?.user.permissions.includes('USER_MANAGE')) return <NotificationsView />;
     if (activeRoute.startsWith('/services')) {
       return <ServiceModule route={activeRoute} user={user} navigate={setActiveRoute} />;
     }
@@ -1405,6 +1410,8 @@ export const App: React.FC<AppProps> = ({
         { label: 'Change password', icon: menuIcons.password, onSelect: session.onChangePassword },
         { label: session.user.mfaEnabled ? 'Two-step verification: on' : 'Set up two-step verification', icon: menuIcons.twoStep, onSelect: session.onTwoStep },
         { label: 'Signed-in devices', icon: menuIcons.devices, onSelect: session.onDevices },
+        ...(session.onPasskeys ? [{ label: 'Passkeys', icon: menuIcons.passkeys, onSelect: session.onPasskeys }] : []),
+        ...(session.onNotifications ? [{ label: 'Notifications', icon: menuIcons.notifications, onSelect: session.onNotifications }] : []),
         { label: 'Sign out', icon: menuIcons.signOut, onSelect: session.onSignOut, tone: 'danger' },
       ]
     : [{ label: 'Sign out of demo', icon: menuIcons.signOut, onSelect: () => demo?.onSignOut(), tone: 'danger' }];

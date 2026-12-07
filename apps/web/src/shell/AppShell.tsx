@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, KeyRound, LogOut, Menu, MonitorSmartphone, Search, Shield, ShieldCheck, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, KeyRound, LogOut, Menu, MonitorSmartphone, Search, Shield, ShieldCheck, X, BellRing, Fingerprint } from 'lucide-react';
 import { colors, radius, shadows, typography } from '@vms/ui/tokens';
 import { TopNav } from './TopNav.js';
 
@@ -489,6 +489,8 @@ export const menuIcons = {
   password: <KeyRound size={16} />,
   twoStep: <ShieldCheck size={16} />,
   devices: <MonitorSmartphone size={16} />,
+  notifications: <BellRing size={16} />,
+  passkeys: <Fingerprint size={16} />,
   signOut: <LogOut size={16} />,
   check: <Check size={16} />,
 };

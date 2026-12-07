@@ -3,6 +3,7 @@ import { AlertCircle, Building2, Check, Eye, EyeOff, KeyRound, Leaf, Loader2, Sh
 import { colors, radius, shadows, typography } from '@vms/ui/tokens';
 import { ApiError, changePassword, login, verifySecondFactor, type SessionUser } from '../api/client.js';
 import type { EnterpriseRole } from '@vms/types';
+import { ForgotPasswordView } from './PasswordReset.js';
 
 /* -------------------------------------------------------------------------------------------------
  * Layout: brand panel + form panel (the brand panel hides on small screens).
@@ -238,7 +239,9 @@ export const LoginView: React.FC<{ notice?: string; onSignedIn: (user: SessionUs
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [challenge, setChallenge] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
 
+  if (forgot) return <ForgotPasswordView tenantCode={tenantCode} onBack={() => setForgot(false)} />;
   if (challenge) {
     return (
       <SecondFactorView
@@ -285,8 +288,11 @@ export const LoginView: React.FC<{ notice?: string; onSignedIn: (user: SessionUs
         <TextInput id="username" label="Username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required autoFocus={!!tenantCode} />
         <PasswordInput id="password" label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
         <PrimaryButton busy={busy}>{busy ? 'Signing in…' : 'Sign in'}</PrimaryButton>
+        <button type="button" onClick={() => setForgot(true)} style={{ justifySelf: 'start', border: 'none', background: 'none', padding: 0, fontSize: '14px', fontWeight: 600, color: colors.primary[700], cursor: 'pointer' }}>
+          Forgot your password?
+        </button>
         <p style={{ margin: 0, fontSize: '13px', color: colors.slate[500], lineHeight: 1.5 }}>
-          Forgot your password or locked out? Your site or organization administrator can unlock the account or issue a temporary password.
+          Locked out? Your site or organization administrator can unlock the account or issue a temporary password.
         </p>
       </form>
     </AuthLayout>

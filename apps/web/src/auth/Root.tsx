@@ -18,6 +18,8 @@ import { createDemoBackend, demoSessionUser, recordDemoSignIn } from '../demo/de
 import { ChangePasswordDialog, DEMO_ACCOUNTS, DemoLoginView, ForcePasswordChangeView, LoginView, type DemoAccount } from './AuthViews.js';
 import { MfaEnrollmentView, TwoStepDialog } from './TwoStep.js';
 import { SessionsDialog } from './Sessions.js';
+import { ResetPasswordView } from './PasswordReset.js';
+import { NotificationPrefsDialog } from './NotificationPrefs.js';
 
 type Mode =
   | { kind: 'probing' }
@@ -39,14 +41,25 @@ function verifyCodeFromHash(): string | null {
   return m ? decodeURIComponent(m[1] ?? '') : null;
 }
 
+/** The token in #/reset-password/<token> (the link in a password-reset e-mail), or null. */
+function resetTokenFromHash(): string | null {
+  const m = /^#\/reset-password\/([A-Za-z0-9_-]+)/.exec(window.location.hash);
+  return m ? m[1] : null;
+}
+
 /** Public pages (no sign-in) first; everything else is the console. */
 export const Root: React.FC = () => {
   const [verify, setVerify] = useState(verifyCodeFromHash);
+  const [resetToken, setResetToken] = useState(resetTokenFromHash);
   useEffect(() => {
-    const on = () => setVerify(verifyCodeFromHash());
+    const on = () => {
+      setVerify(verifyCodeFromHash());
+      setResetToken(resetTokenFromHash());
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
+  if (resetToken) return <ResetPasswordView token={resetToken} />;
   if (verify !== null) {
     return (
       <Suspense fallback={null}>
@@ -103,7 +116,7 @@ const ConsoleRoot: React.FC = () => {
   const [mode, setMode] = useState<Mode>({ kind: 'probing' });
   const [attempt, setAttempt] = useState(0);
   const [changingPassword, setChangingPassword] = useState(false);
-  const [dialog, setDialog] = useState<'two-step' | 'devices' | null>(null);
+  const [dialog, setDialog] = useState<'two-step' | 'devices' | 'notifications' | 'passkeys' | null>(null);
 
   useEffect(() => {
     setSessionLostHandler(() => setMode({ kind: 'signed-out', notice: 'Your session has ended. Please sign in again.' }));
@@ -253,6 +266,7 @@ const ConsoleRoot: React.FC = () => {
           onChangePassword: () => setChangingPassword(true),
           onTwoStep: () => setDialog('two-step'),
           onDevices: () => setDialog('devices'),
+          onNotifications: () => setDialog('notifications'),
         }}
       />
       {dialog === 'two-step' && (
@@ -270,6 +284,15 @@ const ConsoleRoot: React.FC = () => {
         <SessionsDialog
           onClose={() => setDialog(null)}
           onSignedOutOthers={count => showToast(count === 1 ? 'Signed out 1 other device.' : `Signed out ${count} other devices.`)}
+        />
+      )}
+      {dialog === 'notifications' && (
+        <NotificationPrefsDialog
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            showToast('Notification settings saved.');
+          }}
         />
       )}
       {changingPassword && (

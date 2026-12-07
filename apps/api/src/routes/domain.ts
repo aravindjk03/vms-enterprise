@@ -8,6 +8,7 @@ import { authorize, can, canAccessSite, permissionOnlyFrom, type AuthenticatedUs
 import { isUuid, type Tx } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
 import { withTotal } from './service/common.js';
+import { normalizePhone, notifyPerson, notifyUser } from '../notifications/index.js';
 
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'must be a UUID');
 const Paging = z.object({
@@ -24,6 +25,9 @@ const CreateVisitorSchema = z
     firstName: z.string().trim().min(1).max(100),
     lastName: z.string().trim().min(1).max(100),
     companyName: z.string().trim().max(255).optional(),
+    // Optional contacts: the visitor is told when the visit is confirmed (e-mail and/or SMS).
+    email: z.string().trim().toLowerCase().email().max(255).optional().or(z.literal('').transform(() => undefined)),
+    phone: z.string().trim().max(32).optional().or(z.literal('').transform(() => undefined)),
     visitorTypeId: Uuid.optional(),
     purposeId: Uuid.optional(),
     scheduledStart: z.coerce.date(),
@@ -55,6 +59,7 @@ interface VisitorRow {
   reference_number: string;
   site_id: string;
   host_user_id: string;
+  person_id: string;
   status: string;
   stage: string;
   created_by: string;
@@ -68,13 +73,72 @@ const EARLY_ARRIVAL_MS = 12 * 3600_000;
 async function lockVisitor(tx: Tx, user: AuthenticatedUser, id: string): Promise<VisitorRow> {
   if (!isUuid(id)) throw notFound('Visitor');
   const { rows } = await tx.query<VisitorRow>(
-    'SELECT transaction_id, reference_number, site_id, host_user_id, status, stage, created_by, scheduled_start, scheduled_end FROM visitor_transactions WHERE transaction_id = $1 FOR UPDATE',
+    'SELECT transaction_id, reference_number, site_id, host_user_id, person_id, status, stage, created_by, scheduled_start, scheduled_end FROM visitor_transactions WHERE transaction_id = $1 FOR UPDATE',
     [id]
   );
   const visit = rows[0];
   // Visible to staff assigned to the site, and to the employee hosting the visit.
   if (!visit || !(canAccessSite(user, visit.site_id) || visit.host_user_id === user.userId)) throw notFound('Visitor');
   return visit;
+}
+
+/** "on Tue 8 Dec at 09:30 at Detroit Plant", in the site's time zone. */
+async function visitWhen(tx: Tx, siteId: string, start: Date): Promise<string> {
+  const { rows } = await tx.query<{ name: string; timezone: string | null }>('SELECT name, timezone FROM sites WHERE site_id = $1', [siteId]);
+  const tz = rows[0]?.timezone || 'UTC';
+  let text: string;
+  try {
+    text = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz }).format(start);
+  } catch {
+    text = start.toUTCString();
+  }
+  return `on ${text} at ${rows[0]?.name ?? 'the site'}`;
+}
+
+/** Tells the people concerned about a visit's change: the visitor (confirmed / not confirmed), the host (arrived). */
+async function notifyVisitChange(tx: Tx, user: AuthenticatedUser, visit: VisitorRow, to: string, gateId: string | undefined, remarks: string | undefined): Promise<void> {
+  const { rows } = await tx.query<{ name: string; host: string | null; gate: string | null }>(
+    `SELECT p.display_name AS name, h.full_name AS host, g.name AS gate
+       FROM persons p LEFT JOIN users h ON h.user_id = $2 LEFT JOIN gates g ON g.gate_id = $3
+      WHERE p.person_id = $1`,
+    [visit.person_id, visit.host_user_id, gateId ?? null]
+  );
+  const v = rows[0];
+  if (!v) return;
+  const related = { relatedType: 'VISITOR_TRANSACTION', relatedId: visit.transaction_id };
+  const when = await visitWhen(tx, visit.site_id, visit.scheduled_start);
+  if (to === 'APPROVED') {
+    await notifyPerson(tx, user.tenantId, visit.person_id, {
+      ...related,
+      kind: 'VISIT_CONFIRMED',
+      subject: `Your visit is confirmed (${visit.reference_number})`,
+      body: `Hello ${v.name},
+
+your visit ${when}${v.host ? ` with ${v.host}` : ''} is confirmed.
+Show this reference at the gate: ${visit.reference_number}. Please bring a photo ID.`,
+      sms: `Visit confirmed ${when}. Ref ${visit.reference_number}. Bring a photo ID.`,
+    });
+  } else if (to === 'REJECTED') {
+    await notifyPerson(tx, user.tenantId, visit.person_id, {
+      ...related,
+      kind: 'VISIT_NOT_CONFIRMED',
+      subject: `Your visit could not be confirmed (${visit.reference_number})`,
+      body: `Hello ${v.name},
+
+your visit ${when} could not be confirmed.${remarks ? `
+Reason: ${remarks}` : ''}
+Please contact ${v.host ?? 'your host'} to arrange another time.`,
+      sms: `Your visit ${when} could not be confirmed. Please contact ${v.host ?? 'your host'}.`,
+    });
+  } else if (to === 'ON_PREMISES' && visit.host_user_id !== user.userId) {
+    await notifyUser(tx, user.tenantId, visit.host_user_id, {
+      ...related,
+      kind: 'VISITOR_ARRIVED',
+      subject: `Your visitor has arrived: ${v.name}`,
+      body: `${v.name} checked in${v.gate ? ` at ${v.gate}` : ''} and is on the way to meet you. Reference ${visit.reference_number}.`,
+      sms: `VMS: ${v.name} has arrived${v.gate ? ` at ${v.gate}` : ''}.`,
+    });
+  }
 }
 
 export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteContext): Promise<void> {
@@ -238,6 +302,10 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
         const t = await tx.query('SELECT 1 FROM visitor_purposes WHERE purpose_id = $1 AND is_active', [body.purposeId]);
         if (t.rowCount === 0) throw new HttpError(400, 'VALIDATION_ERROR', 'Visit purpose not found.');
       }
+      const phone = body.phone ? normalizePhone(body.phone) : null;
+      if (body.phone && !phone) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'Enter the phone number with the country code, for example +1 313 555 0100.');
+      }
       if (body.scheduledEnd.getTime() < Date.now()) {
         throw new HttpError(400, 'VALIDATION_ERROR', 'The visit window has already ended.');
       }
@@ -247,6 +315,15 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
          VALUES ($1, $2, $3, $4, $5, $5) RETURNING person_id`,
         [user.tenantId, body.firstName, body.lastName, `${body.firstName} ${body.lastName}`, user.userId]
       );
+      const personId = person.rows[0].person_id;
+      for (const [type, value] of [['EMAIL', body.email], ['PHONE', phone]] as const) {
+        if (value) {
+          await tx.query(
+            'INSERT INTO person_contacts (tenant_id, person_id, contact_type, contact_value, is_primary) VALUES ($1, $2, $3, $4, TRUE)',
+            [user.tenantId, personId, type, value]
+          );
+        }
+      }
       const ref = referenceNumber('VIS');
       const { rows } = await tx.query<{ transaction_id: string }>(
         `INSERT INTO visitor_transactions
@@ -269,6 +346,18 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
         ]
       );
       const id = rows[0].transaction_id;
+      if (body.hostUserId !== user.userId) {
+        const when = await visitWhen(tx, body.siteId, body.scheduledStart);
+        await notifyUser(tx, user.tenantId, body.hostUserId, {
+          kind: 'VISITOR_APPROVAL_REQUESTED',
+          relatedType: 'VISITOR_TRANSACTION',
+          relatedId: id,
+          subject: `Visitor waiting for your approval: ${body.firstName} ${body.lastName}`,
+          body: `${body.firstName} ${body.lastName}${body.companyName ? ` (${body.companyName})` : ''} is registered to visit you ${when}.
+Reference ${ref}. Open "My approvals" in VMS to approve or reject the visit.`,
+          sms: `VMS: approve visitor ${body.firstName} ${body.lastName}, ${when}? Open My approvals. Ref ${ref}`,
+        });
+      }
       await writeAudit(tx, {
         tenantId: user.tenantId,
         actorId: user.userId,
@@ -348,6 +437,7 @@ export async function registerDomainRoutes(app: FastifyInstance, ctx: RouteConte
           [user.tenantId, visit.site_id, gateId, id, opts.gate, user.userId]
         );
       }
+      await notifyVisitChange(tx, user, visit, opts.to, gateId, remarks);
       await writeAudit(tx, {
         tenantId: user.tenantId,
         actorId: user.userId,

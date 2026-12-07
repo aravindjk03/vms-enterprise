@@ -15,6 +15,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerGateRoutes } from './routes/gate.js';
 import { registerMaterialRoutes } from './routes/material/index.js';
+import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDomainRoutes } from './routes/domain.js';
 import { registerContractorRoutes } from './routes/contractor.js';
@@ -86,6 +87,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     DEFAULT: { limit: 600, windowMs: 60_000 },
     LOGIN: { limit: config.loginRateLimitPerMinute, windowMs: 60_000 },
     LOGIN_IP: { limit: config.loginRateLimitPerIpPerMinute ?? 100, windowMs: 60_000 },
+    // Password-reset e-mails per account: a few per quarter hour, so nobody can flood an inbox.
+    OTP: { limit: 3, windowMs: 15 * 60_000 },
   });
   // Behind a reverse proxy without TRUST_PROXY every client appears as the proxy's address.
   let proxyWarningLogged = false;
@@ -227,6 +230,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerAnalyticsRoutes(app, ctx);
   await registerGateRoutes(app, ctx);
   await registerMaterialRoutes(app, ctx);
+  await registerNotificationRoutes(app, ctx);
 
   app.all('/api/*', async (_request: FastifyRequest) => {
     throw new HttpError(404, 'NOT_FOUND', 'Endpoint not found.');
