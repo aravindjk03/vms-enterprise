@@ -116,6 +116,8 @@ const GateActivityView = lazyNamed(() => import('./views/live/operations/Operati
 const GateDeskView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'GateDeskView');
 const MusterView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'MusterView');
 const TaskInboxView = lazyNamed(() => import('./views/live/operations/OperationsViews.js'), 'TaskInboxView');
+/** Who sees the one-tap check-in screen (same rule as canUseQuickCheckIn, kept here so the screen loads lazily). */
+const canCheckIn = (u: SessionUser) => u.permissions.includes('visitor.checkin') || u.permissions.includes('CONTRACTOR_GATE_CHECKIN');
 const QuickCheckInView = lazyNamed(() => import('./views/live/operations/QuickCheckIn.js'), 'QuickCheckInView');
 
 /** People whose job is the gate or the front desk start on the check-in screen instead of the overview. */
@@ -197,7 +199,7 @@ const LIVE_NAV: Record<string, Array<{ route: string; label: string; anyOf: stri
 };
 
 /** Screens the demo build renders with the live console's components (answered by the in-browser demo backend). */
-const DEMO_SHARED_ROUTES = ['/dashboard', '/admin/users', '/admin/roles', '/admin/security', '/admin/audit'];
+const DEMO_SHARED_ROUTES = ['/dashboard', '/gate/check-in', '/admin/users', '/admin/roles', '/admin/security', '/admin/audit'];
 
 /** Roles that see the sample-data preview screens of a group; tenant-wide admins see what super admins see. */
 function holdsAnyRole(user: SessionUser, roles: string[]): boolean {
@@ -298,7 +300,7 @@ export const App: React.FC<AppProps> = ({
   // An explicit route (a deep link, a test) always wins; otherwise front-line staff start at check-in.
   const landing =
     initialRoute ??
-    (session && FRONT_LINE_ROLES.includes(session.user.role) && (session.user.permissions.includes('visitor.checkin') || session.user.permissions.includes('CONTRACTOR_GATE_CHECKIN'))
+    ((session?.user ?? demo?.user) && FRONT_LINE_ROLES.includes((session?.user ?? demo?.user)!.role) && canCheckIn((session?.user ?? demo?.user)!)
       ? '/gate/check-in'
       : '/dashboard');
   const initialPath = splitRecordRoute(pathFromHash() ?? landing);
@@ -633,6 +635,10 @@ export const App: React.FC<AppProps> = ({
         .map((d) => {
           const forRole = (items: NavItem[]) => items.filter((i) => !i.roles || i.roles.includes(activeRole));
           if (d.id === 'dashboard') return { ...d, items: forRole(d.items).map((i) => (i.route === '/dashboard' ? { ...i, label: 'Overview' } : i)) };
+          if (d.id === 'gate' && demoUser && canCheckIn(demoUser)) {
+            // The one-tap check-in screen works in the demo too (answered from sample data).
+            return { ...d, roles: [...d.roles, activeRole], items: [{ route: '/gate/check-in', label: 'Check in / out' }, ...(d.roles.includes(activeRole) ? forRole(d.items) : [])] };
+          }
           if (d.id !== 'admin') return { ...d, items: forRole(d.items) };
           const sample = d.roles.includes(activeRole) ? d.items.filter((i) => i.route !== '/admin/audit') : [];
           return { ...d, roles: demoAdminItems.length ? [...d.roles, activeRole] : d.roles, items: [...demoAdminItems, ...sample] };

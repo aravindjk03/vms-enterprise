@@ -8,6 +8,7 @@ import { canAssignRole, canManageUserWithRoles, hasPermissionMatch, ROLE_PERMISS
 import type { EnterpriseRole } from '@vms/types';
 import { ApiError, type SessionUser } from '../api/client.js';
 import { DEMO_SITES } from '../mockData.js';
+import { demoAnalytics, handleGate, seedGateState, type DemoGateState } from './demoGate.js';
 
 export interface DemoSite {
   siteId: string;
@@ -78,6 +79,8 @@ interface DemoState {
   seq: number;
   requireMfaForAdmins: boolean;
   policyUpdatedAt: string | null;
+  /** Gate sample data (visitors and workers due today, gate log); created on first use. */
+  gate?: DemoGateState;
 }
 
 const STORAGE_KEY = 'vms.demo.state.v2';
@@ -334,6 +337,30 @@ export function createDemoBackend(actor: SessionUser) {
 
     if (method === 'GET' && path === '/api/v1/sites') {
       return { items: DEMO_BACKEND_SITES.filter(s => scope.includes(s.siteId)) };
+    }
+
+    if (method === 'GET' && path === '/api/v1/dashboard/analytics') {
+      return demoAnalytics(params, DEMO_BACKEND_SITES.filter(s => scope.includes(s.siteId)), p => can(p as PermissionAction));
+    }
+
+    {
+      state.gate ??= seedGateState(DEMO_BACKEND_SITES);
+      let answer: unknown;
+      try {
+        answer = handleGate(method, path, params, body, {
+          gate: state.gate,
+          sites: DEMO_BACKEND_SITES.filter(s => scope.includes(s.siteId)),
+          can: p => can(p as PermissionAction),
+          actorName: actor.fullName,
+        });
+      } finally {
+        // Refused entries are logged too, so save whether or not the request succeeded.
+        if (method !== 'GET') save(state);
+      }
+      if (answer !== undefined) {
+        if (method === 'GET') save(state);
+        return answer;
+      }
     }
 
     if (method === 'GET' && path === '/api/v1/dashboard/summary') {
